@@ -1,50 +1,18 @@
-# ── Stage 1: Install dependencies ────────────────────────────────────────────
-FROM node:20-alpine AS deps
-
-# pnpm via corepack (built into Node 20)
-RUN corepack enable && corepack prepare pnpm@latest --activate
-
+FROM node:22-alpine
 WORKDIR /app
-
-# Copy workspace manifests first for layer caching
-COPY pnpm-workspace.yaml .npmrc package.json pnpm-lock.yaml* ./
-COPY backend/package.json ./backend/package.json
-COPY backend/server/package.json ./backend/server/package.json
-COPY backend/drizzle/package.json ./backend/drizzle/package.json
-COPY backend/shared/package.json ./backend/shared/package.json
-
-# Install all workspace deps (frozen lockfile in CI)
-RUN pnpm install --frozen-lockfile --filter @house-by-us/server...
-
-
-# ── Stage 2: Build TypeScript ─────────────────────────────────────────────────
-FROM deps AS builder
-
-COPY backend/ ./backend/
-
-WORKDIR /app/backend/server
-RUN pnpm build
-
-
-# ── Stage 3: Production image ─────────────────────────────────────────────────
-FROM node:20-alpine AS runner
-
-RUN corepack enable && corepack prepare pnpm@latest --activate
-
-WORKDIR /app
-
-# Only copy production artifacts
-COPY --from=builder /app/backend/server/dist ./dist
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/backend/server/node_modules ./backend/server/node_modules
-COPY --from=builder /app/backend/drizzle ./backend/drizzle
-
+COPY client/package.json client/
+COPY backend/server/package.json backend/server/
+RUN cd client && npm install && cd ../backend/server && npm install
+COPY client client
+COPY backend backend
+# Firebase web config is baked into the site at build time
+ARG VITE_FIREBASE_API_KEY
+ARG VITE_FIREBASE_AUTH_DOMAIN
+ARG VITE_FIREBASE_PROJECT_ID
+ARG VITE_FIREBASE_STORAGE_BUCKET
+ARG VITE_FIREBASE_MESSAGING_SENDER_ID
+ARG VITE_FIREBASE_APP_ID
+RUN cd client && npm run build
 ENV NODE_ENV=production
-ENV PORT=4000
-
-EXPOSE 4000
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://localhost:4000/health || exit 1
-
-CMD ["node", "dist/server/src/index.js"]
+WORKDIR /app/backend/server
+CMD ["npm","start"]

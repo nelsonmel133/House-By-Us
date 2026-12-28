@@ -1,50 +1,204 @@
-import { Switch, Route } from "wouter";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Route, Switch, Link } from "wouter";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { trpc, getTrpcClient, queryClient } from "@/lib/trpc";
-import { TooltipProvider } from "@/components/ui/primitives";
-import { AuthProvider } from "@/lib/auth-context";
-import { AdminRoute } from "@/components/admin-route";
-import SearchPage from "@/pages/search";
-import ListingDetailPage from "@/pages/listing-detail";
-import LandlordDashboardPage from "@/pages/dashboard-landlord";
-import AdminDashboardPage from "@/pages/dashboard-admin";
+import { trpc, trpcClient, queryClient } from "@/lib/trpc";
+import { AuthProvider, useAuth } from "@/lib/auth-context";
+import { HouseMap } from "./Map";
 
-function ProtectedAdminDashboard() {
+const btn = "rounded-md bg-clay-500 px-4 py-2 text-sm font-semibold text-white hover:bg-clay-600 disabled:opacity-50";
+const input = "w-full rounded-md border border-ink-900/20 bg-white px-3 py-2 text-sm";
+const card = "rounded-xl border border-ink-900/10 bg-white p-4";
+
+function Shell({ children }: { children: ReactNode }) {
+  const { user, loading, requireAuth, signOut } = useAuth();
+  const me = trpc.me.useQuery(undefined, { enabled: !!user });
   return (
-    <AdminRoute>
-      <AdminDashboardPage />
-    </AdminRoute>
+    <div className="mx-auto max-w-5xl px-4 pb-12">
+      <header className="flex flex-wrap items-center gap-4 py-4 text-sm">
+        <Link href="/" className="mr-auto font-display text-xl font-bold">House-By-Us</Link>
+        <Link href="/">Find a house</Link>
+        <Link href="/landlord">For landlords</Link>
+        {me.data?.isAdmin && <Link href="/admin">Admin</Link>}
+        {user && <button onClick={signOut}>Sign out</button>}
+      </header>
+      {loading ? <p>Loading…</p> : user ? children : (
+        <div className={`${card} mx-auto mt-10 max-w-md text-center`}>
+          <h1 className="font-display text-3xl font-bold">Boarding houses near your campus</h1>
+          <p className="my-3 text-ink-600">Sign in to browse. $1 opens full details for 10 houses.</p>
+          <button className={btn} onClick={() => requireAuth(() => {})}>Sign in</button>
+        </div>
+      )}
+    </div>
   );
 }
 
-function NotFound() {
+function Pay({ onPaid }: { onPaid: () => void }) {
+  const [method, setMethod] = useState<"ecocash" | "onemoney" | "innbucks">("ecocash");
+  const [phone, setPhone] = useState("");
+  const pay = trpc.pay.useMutation();
+  const status = trpc.payStatus.useQuery(pay.data?.id ?? "", { enabled: !!pay.data, refetchInterval: (q) => (q.state.data === "paid" || q.state.data === "failed" ? false : 4000) });
+  useEffect(() => { if (status.data === "paid") { onPaid(); pay.reset(); } }, [status.data]);
+  const waiting = !!pay.data && status.data !== "failed";
   return (
-    <div className="flex h-screen flex-col items-center justify-center bg-sand-100 px-6 text-center">
-      <h1 className="font-display text-4xl font-bold text-ink-900">404</h1>
-      <p className="mt-2 text-ink-400">This page doesn't exist. Try heading back to search.</p>
-      <a href="/search" className="mt-4 rounded-md bg-clay-500 px-4 py-2 text-sm font-semibold text-white hover:bg-clay-600">
-        Go to search
-      </a>
+    <form className={`${card} mb-4 grid gap-2 sm:grid-cols-[1fr_1fr_auto]`} onSubmit={(e) => { e.preventDefault(); pay.mutate({ method, phone }); }}>
+      <select className={input} value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
+        <option value="ecocash">EcoCash</option><option value="onemoney">OneMoney</option><option value="innbucks">InnBucks</option>
+      </select>
+      <input className={input} placeholder="0771234567" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      <button className={btn} disabled={pay.isPending || waiting}>Pay $1 for 10 houses</button>
+      <p className="text-sm sm:col-span-3" role="status">
+        {pay.error?.message}
+        {status.data === "failed" && "Payment was not completed. Try again."}
+        {waiting && (pay.data?.code
+          ? <>Enter code <b>{pay.data.code}</b> in InnBucks, or <a className="underline" href={`com.innbucks.customer://purchase?paymentToken=${pay.data.code}`}>open the app</a>.</>
+          : "Approve the prompt on your phone with your PIN. Waiting for confirmation…")}
+      </p>
+    </form>
+  );
+}
+
+function Browse() {
+  const utils = trpc.useUtils();
+  const me = trpc.me.useQuery();
+  const houses = trpc.houses.useQuery();
+  const [max, setMax] = useState("");
+  const [showMap, setShowMap] = useState(false);
+  const refresh = () => utils.invalidate();
+  const unlock = trpc.unlock.useMutation({ onSuccess: refresh });
+  const recheck = trpc.recheck.useMutation({ onSuccess: refresh });
+  useEffect(() => { recheck.mutate(); }, []);
+  const list = (houses.data ?? []).filter((h) => !max || h.price <= Number(max));
+  const credits = me.data?.credits ?? 0;
+  return (
+    <>
+      <p className="mb-3 font-semibold">Houses you can still open: {credits}</p>
+      {credits < 1 && <Pay onPaid={refresh} />}
+      <div className="mb-3 flex gap-2">
+        <input className={input} type="number" placeholder="Highest rent per month (USD)" value={max} onChange={(e) => setMax(e.target.value)} />
+        <button className={`${btn} md:hidden`} onClick={() => setShowMap(!showMap)}>{showMap ? "List" : "Map"}</button>
+      </div>
+      {(houses.error || unlock.error) && <p role="alert" className="mb-3">{houses.error?.message ?? unlock.error?.message}</p>}
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className={`${showMap ? "block" : "hidden"} relative z-0 h-[70vh] md:sticky md:top-4 md:order-2 md:block`}>
+          <HouseMap points={list.map((h) => ({ ...h, label: `$${h.price}` }))} onSelect={(id) => { setShowMap(false); setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" })); }} />
+        </div>
+        <div className={`${showMap ? "hidden md:block" : ""} space-y-4`}>
+          {houses.data && !list.length && <p>No approved houses match yet.</p>}
+          {list.map((h) => (
+            <article key={h.id} id={h.id} className={card}>
+              <div className="flex gap-2 overflow-x-auto">{h.photos.map((s) => <img key={s} src={s} alt={`${h.roomType} room in ${h.area}`} className="h-44 rounded-lg object-cover" />)}</div>
+              <h2 className="mt-2 font-display text-lg font-bold">{h.details?.title ?? `${h.roomType} room in ${h.area}`}</h2>
+              <p className="text-sm">${h.price} a month, {h.roomType.toLowerCase()}, {h.area}</p>
+              {h.details ? (
+                <div className="mt-2 text-sm">
+                  <p>{h.details.address}</p><p className="my-2 whitespace-pre-line">{h.details.description}</p>
+                  <p>{h.details.landlord}: <a className="underline" href={`tel:${h.details.phone}`}>{h.details.phone}</a></p>
+                </div>
+              ) : (
+                <button className={`${btn} mt-2`} disabled={credits < 1 || unlock.isPending} onClick={() => unlock.mutate(h.id)}>Open full details</button>
+              )}
+            </article>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Shrinks photos in the browser so uploads work on mobile data. */
+async function shrink(file: File) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 1200 / Math.max(img.width, img.height));
+  const c = Object.assign(document.createElement("canvas"), { width: img.width * k, height: img.height * k });
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.75).split(",")[1];
+}
+
+function Landlord() {
+  const utils = trpc.useUtils();
+  const me = trpc.me.useQuery();
+  const mine = trpc.myListings.useQuery();
+  const apply = trpc.apply.useMutation({ onSuccess: () => utils.me.invalidate() });
+  const add = trpc.addListing.useMutation({ onSuccess: () => utils.myListings.invalidate() });
+  const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const fields = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; };
+  const status = me.data?.landlord;
+  if (me.isLoading) return <p>Loading…</p>;
+  if (!status || status === "rejected") return (
+    <form className={`${card} mx-auto max-w-md space-y-3`} onSubmit={(e) => { const f = fields(e); apply.mutate({ name: f.name, phone: f.phone }); }}>
+      <h1 className="font-display text-2xl font-bold">Apply to list your property</h1>
+      {status === "rejected" && <p>Your last application was not approved. You can apply again.</p>}
+      <input name="name" className={input} placeholder="Full name" required />
+      <input name="phone" className={input} placeholder="Phone, e.g. 0771234567" required />
+      <button className={btn}>Send application</button>
+      <p className="text-sm">{apply.error?.message}</p>
+    </form>
+  );
+  if (status === "pending") return <p className={card}>Your application is waiting for admin approval.</p>;
+  return (
+    <form className="mx-auto max-w-xl space-y-3" onSubmit={async (e) => {
+      const f = fields(e);
+      if (!pos) return alert("Tap the map to mark where the house is.");
+      add.mutate({ title: f.title, area: f.area, address: f.address, description: f.description, price: Number(f.price), roomType: f.roomType as "Single", ...pos, photos: await Promise.all(files.map(shrink)) });
+    }}>
+      {mine.data?.map((l) => <p key={l.id} className={card}>{l.title}: {l.status}</p>)}
+      <h1 className="font-display text-2xl font-bold">Add a house</h1>
+      <input name="title" className={input} placeholder="Title" minLength={5} required />
+      <input name="area" className={input} placeholder="Suburb, e.g. Mount Pleasant" required />
+      <input name="address" className={input} placeholder="Street address" minLength={5} required />
+      <input name="price" type="number" className={input} placeholder="Rent per month (USD)" required />
+      <select name="roomType" className={input}><option>Single</option><option>Shared</option><option>Self-contained</option></select>
+      <textarea name="description" className={input} placeholder="Description (at least 20 characters)" minLength={20} required />
+      <label className="block text-sm">Photos, up to 4<input type="file" accept="image/*" multiple required onChange={(e) => setFiles([...(e.target.files ?? [])].slice(0, 4))} /></label>
+      <p className="text-sm">Tap the map where the house is.</p>
+      <div className="relative z-0 h-72"><HouseMap points={pos ? [{ id: "pick", ...pos, label: "Here" }] : []} onPick={(lat, lng) => setPos({ lat, lng })} /></div>
+      <button className={btn} disabled={add.isPending}>Send for approval</button>
+      <p role="status">{add.isSuccess ? "Sent. It appears to students once approved." : add.error?.message}</p>
+    </form>
+  );
+}
+
+function Admin() {
+  const utils = trpc.useUtils();
+  const data = trpc.queue.useQuery();
+  const review = trpc.review.useMutation({ onSuccess: () => utils.invalidate() });
+  if (!data.data) return <p>{data.error?.message ?? "Loading…"}</p>;
+  const row = (kind: "landlords" | "listings", id: string, status: string, body: ReactNode) => (
+    <div key={id} className={`${card} flex flex-wrap items-center gap-3 text-sm`}>
+      <div className="mr-auto">{body}<p>Status: {status}</p></div>
+      {status === "pending" && <button className={btn} onClick={() => review.mutate({ kind, id, status: "approved" })}>Approve</button>}
+      <button className="underline" onClick={() => review.mutate({ kind, id, status: "rejected" })}>{status === "pending" ? "Reject" : "Remove"}</button>
+    </div>
+  );
+  return (
+    <div className="space-y-3">
+      <p className="font-semibold">Passes sold: {data.data.revenue} (${data.data.revenue} before Paynow fees)</p>
+      <h2 className="font-display text-xl font-bold">Landlords</h2>
+      {data.data.landlords.map((l) => row("landlords", l.uid, l.status, <p>{l.name}, {l.phone}, {l.email}</p>))}
+      <h2 className="font-display text-xl font-bold">Houses</h2>
+      {data.data.listings.map((h) => row("listings", h.id, h.status, <>
+        <p>{h.details?.title}, ${h.price}, {h.details?.address}</p><p>{h.details?.description}</p>
+        <div className="flex gap-2">{h.photos.map((s) => <img key={s} src={s} alt="" className="h-20 rounded" />)}</div>
+        <a className="underline" target="_blank" href={`https://www.openstreetmap.org/?mlat=${h.lat}&mlon=${h.lng}#map=17/${h.lat}/${h.lng}`}>Check location</a>
+      </>))}
     </div>
   );
 }
 
 export default function App() {
   return (
-    <trpc.Provider client={getTrpcClient()} queryClient={queryClient}>
+    <trpc.Provider client={trpcClient} queryClient={queryClient}>
       <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <AuthProvider>
+        <AuthProvider>
+          <Shell>
             <Switch>
-              <Route path="/" component={SearchPage} />
-              <Route path="/search" component={SearchPage} />
-              <Route path="/listings/:id" component={ListingDetailPage} />
-              <Route path="/dashboard/landlord" component={LandlordDashboardPage} />
-              <Route path="/dashboard/admin" component={ProtectedAdminDashboard} />
-              <Route component={NotFound} />
+              <Route path="/landlord" component={Landlord} />
+              <Route path="/admin" component={Admin} />
+              <Route component={Browse} />
             </Switch>
-          </AuthProvider>
-        </TooltipProvider>
+          </Shell>
+        </AuthProvider>
       </QueryClientProvider>
     </trpc.Provider>
   );

@@ -1,0 +1,16 @@
+import mysql from "mysql2/promise";
+export const pool = mysql.createPool({ uri: process.env.DATABASE_URL!, connectionLimit: 10 });
+export async function q<T = any>(sql: string, args: unknown[] = []) {
+  const [rows] = await pool.query(sql, args);
+  return rows as T[];
+}
+export async function migrate() {
+  for (const s of [
+    `users(uid VARCHAR(128) PRIMARY KEY, email VARCHAR(255) NOT NULL)`,
+    `landlords(uid VARCHAR(128) PRIMARY KEY, name VARCHAR(120), phone VARCHAR(20), status VARCHAR(10) NOT NULL DEFAULT 'pending')`,
+    `listings(id CHAR(36) PRIMARY KEY, uid VARCHAR(128), title VARCHAR(120), area VARCHAR(80), address VARCHAR(255), description TEXT, price INT, roomType VARCHAR(30), lat DOUBLE, lng DOUBLE, status VARCHAR(10) NOT NULL DEFAULT 'pending', created TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+    `photos(id CHAR(36) PRIMARY KEY, listingId CHAR(36), idx INT, data MEDIUMBLOB)`,
+    `payments(id CHAR(36) PRIMARY KEY, uid VARCHAR(128), method VARCHAR(10), pollUrl TEXT, status VARCHAR(10) NOT NULL DEFAULT 'pending', created TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+    `unlocks(uid VARCHAR(128), listingId CHAR(36), PRIMARY KEY(uid, listingId))`,
+  ]) await q(`CREATE TABLE IF NOT EXISTS ${s}`);
+}
