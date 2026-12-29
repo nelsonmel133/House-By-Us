@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import ReactDOM from "react-dom/client";
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
+import { createUserWithEmailAndPassword, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut, type User } from "firebase/auth";
 import { createTRPCReact, httpBatchLink } from "@trpc/react-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { AdminRouter } from "../../backend/server/src/admin";
@@ -67,16 +67,38 @@ function Panel() {
   );
 }
 
+function Login() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [msg, setMsg] = useState("");
+  const run = (task: () => Promise<unknown>, ok = "") => task().then(() => setMsg(ok)).catch((e) => setMsg(e.code ?? e.message));
+  const field = "w-full rounded-md border border-ink-900/20 bg-white px-3 py-2 text-sm";
+  return (
+    <form className={`${card} max-w-sm space-y-3`} onSubmit={(e) => { e.preventDefault(); run(() => signInWithEmailAndPassword(auth, email, password)); }}>
+      <input className={field} type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+      <input className={field} type="password" placeholder="Password (6 or more characters)" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <div className="flex flex-wrap gap-3">
+        <button className={btn}>Sign in</button>
+        <button type="button" className="underline" onClick={() => run(async () => sendEmailVerification((await createUserWithEmailAndPassword(auth, email, password)).user), "Check your email, click the link, then reload this page.")}>Create account</button>
+        <button type="button" className="underline" onClick={() => run(() => sendPasswordResetEmail(auth, email), "If the account exists, a reset email was sent. Check spam too.")}>Reset password</button>
+      </div>
+      <button type="button" className="underline" onClick={() => run(() => signInWithPopup(auth, googleProvider))}>Sign in with Google instead</button>
+      <p role="status">{msg}</p>
+    </form>
+  );
+}
+
 function App() {
   const [user, setUser] = useState<User | null>(null);
-  useEffect(() => onAuthStateChanged(auth, (u) => { queryClient.clear(); setUser(u); }), []);
+  // refresh the token so a just-verified email is recognised
+  useEffect(() => onAuthStateChanged(auth, async (u) => { if (u) { await u.reload().catch(() => {}); await u.getIdToken(true).catch(() => {}); } queryClient.clear(); setUser(u); }), []);
   return (
     <main className="mx-auto max-w-3xl p-4">
       <header className="mb-4 flex items-center justify-between">
         <h1 className="font-display text-2xl font-bold">House-By-Us admin</h1>
         {user && <button className="text-sm underline" onClick={() => signOut(auth)}>Sign out</button>}
       </header>
-      {user ? <Panel key={user.uid} /> : <button className={btn} onClick={() => signInWithPopup(auth, googleProvider)}>Sign in with Google</button>}
+      {!user ? <Login /> : user.emailVerified ? <Panel key={user.uid} /> : <p className={card}>Open the verification email sent to {user.email}, click the link, then reload this page.</p>}
     </main>
   );
 }
