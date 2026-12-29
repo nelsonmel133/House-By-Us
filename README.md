@@ -1,6 +1,6 @@
 # House-By-Us
 
-One service: Express + tRPC serves the API and the built React site. MySQL holds everything, photos included.
+Two services from one repo: the public site and a separate admin panel. MySQL holds everything, photos included.
 
 ## Deploy on Railway
 1. Push this folder to GitHub. New project > Deploy from repo (the Dockerfile is detected).
@@ -9,10 +9,11 @@ One service: Express + tRPC serves the API and the built React site. MySQL holds
 4. Firebase > Authentication: enable Google and Email/Password, and add your domain under Authorized domains.
 5. Paynow: create a merchant account and a 3rd party integration, and ask for Express Checkout (EcoCash, OneMoney, InnBucks).
 
-Sign in with **Google** as ADMIN_EMAIL to get the Admin page (an unverified password account is refused).
+## Admin service
+In the same Railway project add a second service from the same repo. Give it the same variables plus `SERVICE=admin`, generate its own domain, and add that domain to Firebase Authorized domains. Only ADMIN_EMAIL signing in with Google can read or change anything there. Admin needs `DATABASE_URL`, `FIREBASE_PROJECT_ID`, `ADMIN_EMAIL`, both `PAYNOW_*` keys and the `VITE_FIREBASE_*` values.
 
 ## Test before going live
-- In Paynow test mode, pay with EcoCash and confirm the counter goes to 10.
+- In Paynow test mode, pay with EcoCash and confirm a $2 payment gives 20 houses.
 - Landlord applies > you approve > landlord adds a house > you approve > a student opens it.
 - Ask Paynow to set the integration live, then make one real payment with each method.
 

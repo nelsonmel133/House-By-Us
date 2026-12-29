@@ -12,11 +12,11 @@ async function post(url: string, body?: URLSearchParams) {
   return data;
 }
 
-export async function startPayment(id: string, email: string, phone: string, method: string) {
+export async function startPayment(id: string, email: string, phone: string, method: string, amount: number) {
   const base = process.env.APP_URL!;
   const fields: Record<string, string> = {
-    resulturl: `${base}/paynow/result?ref=${id}`, returnurl: base, reference: id, amount: "1.00",
-    id: process.env.PAYNOW_INTEGRATION_ID!, additionalinfo: "View 10 houses",
+    resulturl: `${base}/paynow/result?ref=${id}`, returnurl: base, reference: id, amount: amount.toFixed(2),
+    id: process.env.PAYNOW_INTEGRATION_ID!, additionalinfo: `View ${amount * 10} houses`,
     authemail: process.env.PAYNOW_AUTH_EMAIL || email, phone, method, status: "Message",
   };
   fields.hash = hash(Object.values(fields));
@@ -30,7 +30,7 @@ export async function refresh(id: string): Promise<string> {
   const data = await post(p.pollUrl);
   const s = (data.get("status") ?? "").toLowerCase();
   const paid = ["paid", "awaiting delivery", "delivered"].includes(s)
-    && data.get("reference") === id && Number(data.get("amount")) >= 1;
+    && data.get("reference") === id && Number(data.get("amount")) >= p.amount;
   const status = paid ? "paid" : ["cancelled", "failed"].includes(s) ? "failed" : "pending";
   await q("UPDATE payments SET status=? WHERE id=?", [status, id]);
   return status;

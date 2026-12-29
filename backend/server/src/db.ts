@@ -8,9 +8,13 @@ export async function migrate() {
   for (const s of [
     `users(uid VARCHAR(128) PRIMARY KEY, email VARCHAR(255) NOT NULL)`,
     `landlords(uid VARCHAR(128) PRIMARY KEY, name VARCHAR(120), phone VARCHAR(20), status VARCHAR(10) NOT NULL DEFAULT 'pending')`,
-    `listings(id CHAR(36) PRIMARY KEY, uid VARCHAR(128), title VARCHAR(120), area VARCHAR(80), address VARCHAR(255), description TEXT, price INT, roomType VARCHAR(30), lat DOUBLE, lng DOUBLE, status VARCHAR(10) NOT NULL DEFAULT 'pending', created TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+    `listings(id CHAR(36) PRIMARY KEY, uid VARCHAR(128), title VARCHAR(120), area VARCHAR(80), address VARCHAR(255), description TEXT, price INT, roomType VARCHAR(30), lat DOUBLE, lng DOUBLE, near VARCHAR(700) NOT NULL DEFAULT '', status VARCHAR(10) NOT NULL DEFAULT 'pending', created TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
     `photos(id CHAR(36) PRIMARY KEY, listingId CHAR(36), idx INT, data MEDIUMBLOB)`,
-    `payments(id CHAR(36) PRIMARY KEY, uid VARCHAR(128), method VARCHAR(10), pollUrl TEXT, status VARCHAR(10) NOT NULL DEFAULT 'pending', created TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
+    `payments(id CHAR(36) PRIMARY KEY, uid VARCHAR(128), method VARCHAR(10), pollUrl TEXT, amount INT NOT NULL DEFAULT 1, houses INT NOT NULL DEFAULT 10, status VARCHAR(10) NOT NULL DEFAULT 'pending', created TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
     `unlocks(uid VARCHAR(128), listingId CHAR(36), PRIMARY KEY(uid, listingId))`,
   ]) await q(`CREATE TABLE IF NOT EXISTS ${s}`);
+  for (const col of ["payments ADD COLUMN amount INT NOT NULL DEFAULT 1", "payments ADD COLUMN houses INT NOT NULL DEFAULT 10", "listings ADD COLUMN note VARCHAR(255) NOT NULL DEFAULT ''"])
+    await q(`ALTER TABLE ${col}`).catch((e) => { if (e.code !== "ER_DUP_FIELDNAME") throw e; });
+  // databases created before institutions were added
+  await q("ALTER TABLE listings ADD COLUMN near VARCHAR(700) NOT NULL DEFAULT ''").catch((e) => { if (e.code !== "ER_DUP_FIELDNAME") throw e; });
 }

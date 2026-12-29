@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { trpc, trpcClient, queryClient } from "@/lib/trpc";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
 import { HouseMap } from "./Map";
+import { INSTITUTIONS } from "./institutions";
 
 const btn = "rounded-md bg-clay-500 px-4 py-2 text-sm font-semibold text-white hover:bg-clay-600 disabled:opacity-50";
 const input = "w-full rounded-md border border-ink-900/20 bg-white px-3 py-2 text-sm";
@@ -11,20 +12,18 @@ const card = "rounded-xl border border-ink-900/10 bg-white p-4";
 
 function Shell({ children }: { children: ReactNode }) {
   const { user, loading, requireAuth, signOut } = useAuth();
-  const me = trpc.me.useQuery(undefined, { enabled: !!user });
   return (
     <div className="mx-auto max-w-5xl px-4 pb-12">
       <header className="flex flex-wrap items-center gap-4 py-4 text-sm">
         <Link href="/" className="mr-auto font-display text-xl font-bold">House-By-Us</Link>
         <Link href="/">Find a house</Link>
         <Link href="/landlord">For landlords</Link>
-        {me.data?.isAdmin && <Link href="/admin">Admin</Link>}
         {user && <button onClick={signOut}>Sign out</button>}
       </header>
       {loading ? <p>Loading…</p> : user ? children : (
         <div className={`${card} mx-auto mt-10 max-w-md text-center`}>
           <h1 className="font-display text-3xl font-bold">Boarding houses near your campus</h1>
-          <p className="my-3 text-ink-600">Sign in to browse. $1 opens full details for 10 houses.</p>
+          <p className="my-3 text-ink-600">Sign in to browse. Every $1 opens full details for 10 houses.</p>
           <button className={btn} onClick={() => requireAuth(() => {})}>Sign in</button>
         </div>
       )}
@@ -35,18 +34,22 @@ function Shell({ children }: { children: ReactNode }) {
 function Pay({ onPaid }: { onPaid: () => void }) {
   const [method, setMethod] = useState<"ecocash" | "onemoney" | "innbucks">("ecocash");
   const [phone, setPhone] = useState("");
+  const [amount, setAmount] = useState(1);
   const pay = trpc.pay.useMutation();
   const status = trpc.payStatus.useQuery(pay.data?.id ?? "", { enabled: !!pay.data, refetchInterval: (q) => (q.state.data === "paid" || q.state.data === "failed" ? false : 4000) });
   useEffect(() => { if (status.data === "paid") { onPaid(); pay.reset(); } }, [status.data]);
   const waiting = !!pay.data && status.data !== "failed";
   return (
-    <form className={`${card} mb-4 grid gap-2 sm:grid-cols-[1fr_1fr_auto]`} onSubmit={(e) => { e.preventDefault(); pay.mutate({ method, phone }); }}>
+    <form className={`${card} mb-4 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]`} onSubmit={(e) => { e.preventDefault(); pay.mutate({ method, phone, amount }); }}>
+      <select className={input} value={amount} onChange={(e) => setAmount(Number(e.target.value))} aria-label="Amount">
+        {[1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>${n}: {n * 10} houses</option>)}
+      </select>
       <select className={input} value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
         <option value="ecocash">EcoCash</option><option value="onemoney">OneMoney</option><option value="innbucks">InnBucks</option>
       </select>
       <input className={input} placeholder="0771234567" value={phone} onChange={(e) => setPhone(e.target.value)} />
-      <button className={btn} disabled={pay.isPending || waiting}>Pay $1 for 10 houses</button>
-      <p className="text-sm sm:col-span-3" role="status">
+      <button className={btn} disabled={pay.isPending || waiting}>Pay ${amount}</button>
+      <p className="text-sm sm:col-span-4" role="status">
         {pay.error?.message}
         {status.data === "failed" && "Payment was not completed. Try again."}
         {waiting && (pay.data?.code
@@ -62,18 +65,28 @@ function Browse() {
   const me = trpc.me.useQuery();
   const houses = trpc.houses.useQuery();
   const [max, setMax] = useState("");
+  const [school, setSchool] = useState("");
   const [showMap, setShowMap] = useState(false);
+  const [wanted, setWanted] = useState("");
   const refresh = () => utils.invalidate();
   const unlock = trpc.unlock.useMutation({ onSuccess: refresh });
   const recheck = trpc.recheck.useMutation({ onSuccess: refresh });
   useEffect(() => { recheck.mutate(); }, []);
-  const list = (houses.data ?? []).filter((h) => !max || h.price <= Number(max));
+  // opens the chosen house as soon as the payment is confirmed
+  useEffect(() => { if (wanted && (me.data?.credits ?? 0) > 0) { unlock.mutate(wanted); setWanted(""); } }, [wanted, me.data?.credits]);
+  useEffect(() => { const t = setInterval(() => wanted && refresh(), 10000); return () => clearInterval(t); }, [wanted]);
+  const list = (houses.data ?? []).filter((h) => (!max || h.price <= Number(max)) && (!school || h.near.includes(school)));
   const credits = me.data?.credits ?? 0;
   return (
     <>
       <p className="mb-3 font-semibold">Houses you can still open: {credits}</p>
-      {credits < 1 && <Pay onPaid={refresh} />}
-      <div className="mb-3 flex gap-2">
+      {wanted && credits < 1 && <p className="mb-2">Pay below and the house you chose opens by itself.</p>}
+      <div id="pay"><Pay onPaid={refresh} /></div>
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row">
+        <select className={input} value={school} onChange={(e) => setSchool(e.target.value)} aria-label="Institution">
+          <option value="">All institutions</option>
+          {Object.entries(INSTITUTIONS).map(([group, names]) => <optgroup key={group} label={group}>{names.map((n) => <option key={n}>{n}</option>)}</optgroup>)}
+        </select>
         <input className={input} type="number" placeholder="Highest rent per month (USD)" value={max} onChange={(e) => setMax(e.target.value)} />
         <button className={`${btn} md:hidden`} onClick={() => setShowMap(!showMap)}>{showMap ? "List" : "Map"}</button>
       </div>
@@ -83,19 +96,20 @@ function Browse() {
           <HouseMap points={list.map((h) => ({ ...h, label: `$${h.price}` }))} onSelect={(id) => { setShowMap(false); setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" })); }} />
         </div>
         <div className={`${showMap ? "hidden md:block" : ""} space-y-4`}>
-          {houses.data && !list.length && <p>No approved houses match yet.</p>}
+          {houses.data && !list.length && <p>No houses match yet. Try another institution or a higher rent.</p>}
           {list.map((h) => (
             <article key={h.id} id={h.id} className={card}>
               <div className="flex gap-2 overflow-x-auto">{h.photos.map((s) => <img key={s} src={s} alt={`${h.roomType} room in ${h.area}`} className="h-44 rounded-lg object-cover" />)}</div>
               <h2 className="mt-2 font-display text-lg font-bold">{h.details?.title ?? `${h.roomType} room in ${h.area}`}</h2>
               <p className="text-sm">${h.price} a month, {h.roomType.toLowerCase()}, {h.area}</p>
+              <p className="text-sm text-ink-600">Near {h.near.join(", ")}</p>
               {h.details ? (
                 <div className="mt-2 text-sm">
                   <p>{h.details.address}</p><p className="my-2 whitespace-pre-line">{h.details.description}</p>
                   <p>{h.details.landlord}: <a className="underline" href={`tel:${h.details.phone}`}>{h.details.phone}</a></p>
                 </div>
               ) : (
-                <button className={`${btn} mt-2`} disabled={credits < 1 || unlock.isPending} onClick={() => unlock.mutate(h.id)}>Open full details</button>
+                <button className={`${btn} mt-2`} disabled={unlock.isPending} onClick={() => { if (credits > 0) unlock.mutate(h.id); else { setWanted(h.id); document.getElementById("pay")?.scrollIntoView({ behavior: "smooth" }); } }}>Open full details</button>
               )}
             </article>
           ))}
@@ -122,6 +136,7 @@ function Landlord() {
   const add = trpc.addListing.useMutation({ onSuccess: () => utils.myListings.invalidate() });
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
   const [files, setFiles] = useState<File[]>([]);
+  const [near, setNear] = useState<string[]>([]);
   const fields = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; };
   const status = me.data?.landlord;
   if (me.isLoading) return <p>Loading…</p>;
@@ -140,14 +155,23 @@ function Landlord() {
     <form className="mx-auto max-w-xl space-y-3" onSubmit={async (e) => {
       const f = fields(e);
       if (!pos) return alert("Tap the map to mark where the house is.");
-      add.mutate({ title: f.title, area: f.area, address: f.address, description: f.description, price: Number(f.price), roomType: f.roomType as "Single", ...pos, photos: await Promise.all(files.map(shrink)) });
+      if (!near.length) return alert("Choose at least one nearby institution.");
+      add.mutate({ title: f.title, area: f.area, address: f.address, description: f.description, price: Number(f.price), roomType: f.roomType as "Single", ...pos, near, photos: await Promise.all(files.map(shrink)) });
     }}>
-      {mine.data?.map((l) => <p key={l.id} className={card}>{l.title}: {l.status}</p>)}
+      {mine.data?.map((l) => <p key={l.id} className={card}>{l.title}: {l.status}{l.status === "rejected" && l.note ? `. ${l.note}` : ""}</p>)}
       <h1 className="font-display text-2xl font-bold">Add a house</h1>
       <input name="title" className={input} placeholder="Title" minLength={5} required />
       <input name="area" className={input} placeholder="Suburb, e.g. Mount Pleasant" required />
       <input name="address" className={input} placeholder="Street address" minLength={5} required />
       <input name="price" type="number" className={input} placeholder="Rent per month (USD)" required />
+      <fieldset className={`${card} max-h-56 overflow-y-auto text-sm`}>
+        <legend>Nearby institutions (up to 6)</legend>
+        {Object.values(INSTITUTIONS).flat().map((n) => (
+          <label key={n} className="flex gap-2 py-1">
+            <input type="checkbox" checked={near.includes(n)} disabled={!near.includes(n) && near.length >= 6} onChange={(e) => setNear(e.target.checked ? [...near, n] : near.filter((x) => x !== n))} />{n}
+          </label>
+        ))}
+      </fieldset>
       <select name="roomType" className={input}><option>Single</option><option>Shared</option><option>Self-contained</option></select>
       <textarea name="description" className={input} placeholder="Description (at least 20 characters)" minLength={20} required />
       <label className="block text-sm">Photos, up to 4<input type="file" accept="image/*" multiple required onChange={(e) => setFiles([...(e.target.files ?? [])].slice(0, 4))} /></label>
@@ -159,33 +183,6 @@ function Landlord() {
   );
 }
 
-function Admin() {
-  const utils = trpc.useUtils();
-  const data = trpc.queue.useQuery();
-  const review = trpc.review.useMutation({ onSuccess: () => utils.invalidate() });
-  if (!data.data) return <p>{data.error?.message ?? "Loading…"}</p>;
-  const row = (kind: "landlords" | "listings", id: string, status: string, body: ReactNode) => (
-    <div key={id} className={`${card} flex flex-wrap items-center gap-3 text-sm`}>
-      <div className="mr-auto">{body}<p>Status: {status}</p></div>
-      {status === "pending" && <button className={btn} onClick={() => review.mutate({ kind, id, status: "approved" })}>Approve</button>}
-      <button className="underline" onClick={() => review.mutate({ kind, id, status: "rejected" })}>{status === "pending" ? "Reject" : "Remove"}</button>
-    </div>
-  );
-  return (
-    <div className="space-y-3">
-      <p className="font-semibold">Passes sold: {data.data.revenue} (${data.data.revenue} before Paynow fees)</p>
-      <h2 className="font-display text-xl font-bold">Landlords</h2>
-      {data.data.landlords.map((l) => row("landlords", l.uid, l.status, <p>{l.name}, {l.phone}, {l.email}</p>))}
-      <h2 className="font-display text-xl font-bold">Houses</h2>
-      {data.data.listings.map((h) => row("listings", h.id, h.status, <>
-        <p>{h.details?.title}, ${h.price}, {h.details?.address}</p><p>{h.details?.description}</p>
-        <div className="flex gap-2">{h.photos.map((s) => <img key={s} src={s} alt="" className="h-20 rounded" />)}</div>
-        <a className="underline" target="_blank" href={`https://www.openstreetmap.org/?mlat=${h.lat}&mlon=${h.lng}#map=17/${h.lat}/${h.lng}`}>Check location</a>
-      </>))}
-    </div>
-  );
-}
-
 export default function App() {
   return (
     <trpc.Provider client={trpcClient} queryClient={queryClient}>
@@ -194,7 +191,6 @@ export default function App() {
           <Shell>
             <Switch>
               <Route path="/landlord" component={Landlord} />
-              <Route path="/admin" component={Admin} />
               <Route component={Browse} />
             </Switch>
           </Shell>

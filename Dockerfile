@@ -14,5 +14,6 @@ ARG VITE_FIREBASE_MESSAGING_SENDER_ID
 ARG VITE_FIREBASE_APP_ID
 RUN cd client && npm run build
 ENV NODE_ENV=production
+# Set SERVICE=admin on the admin service; leave unset on the public one
 WORKDIR /app/backend/server
-CMD ["npm","start"]
+CMD ["sh","-c","if [ \"$SERVICE\" = admin ]; then npx tsx src/admin.ts; else npm start; fi"]
