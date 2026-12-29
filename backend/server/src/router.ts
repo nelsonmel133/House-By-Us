@@ -45,12 +45,13 @@ export const appRouter = t.router({
   unlock: authed.input(z.string().uuid()).mutation(async ({ ctx, input }) => {
     const c = await pool.getConnection();
     try {
+      await c.query("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED");
       await c.beginTransaction();
       await c.query("SELECT uid FROM users WHERE uid=? FOR UPDATE", [ctx.user.uid]); // one unlock at a time per user
       const [[l]] = await c.query<any[]>("SELECT id FROM listings WHERE id=? AND status='approved'", [input]);
       if (!l) throw fail("That house is no longer available.");
-      const [[r]] = await c.query<any[]>(`SELECT (SELECT COALESCE(SUM(houses),0) FROM payments WHERE uid=? AND status='paid' LOCK IN SHARE MODE)
-        - (SELECT COUNT(*) FROM unlocks WHERE uid=? LOCK IN SHARE MODE) AS n`, [ctx.user.uid, ctx.user.uid]);
+      const [[r]] = await c.query<any[]>(`SELECT (SELECT COALESCE(SUM(houses),0) FROM payments WHERE uid=? AND status='paid')
+        - (SELECT COUNT(*) FROM unlocks WHERE uid=?) AS n`, [ctx.user.uid, ctx.user.uid]);
       if (Number(r.n) < 1) throw fail("Pay to open more houses.");
       await c.query("INSERT IGNORE INTO unlocks VALUES(?,?)", [ctx.user.uid, input]);
       await c.commit();
