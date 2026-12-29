@@ -1,5 +1,7 @@
 import mysql from "mysql2/promise";
-export const pool = mysql.createPool({ uri: process.env.DATABASE_URL!, connectionLimit: 10 });
+export const pool = mysql.createPool({ uri: process.env.DATABASE_URL!, connectionLimit: 10,
+  // hosted MySQL such as Aiven needs TLS: paste its CA certificate into DB_CA
+  ...(process.env.DB_CA ? { ssl: { ca: process.env.DB_CA } } : {}) });
 export async function q<T = any>(sql: string, args: unknown[] = []) {
   const [rows] = await pool.query(sql, args);
   return rows as T[];

@@ -1,0 +1,41 @@
+# Safe to commit: secret values are typed into Render, never stored here
+services:
+  - type: web
+    name: house-by-us
+    runtime: docker
+    healthCheckPath: /health
+    envVars:
+      - { key: DATABASE_URL, sync: false }
+      - { key: DB_CA, sync: false }
+      - { key: FIREBASE_PROJECT_ID, sync: false }
+      - { key: ADMIN_EMAIL, sync: false }
+      - { key: APP_URL, sync: false }
+      - { key: PAYNOW_INTEGRATION_ID, sync: false }
+      - { key: PAYNOW_INTEGRATION_KEY, sync: false }
+      - { key: PAYNOW_AUTH_EMAIL, sync: false }
+      - { key: VITE_FIREBASE_API_KEY, sync: false }
+      - { key: VITE_FIREBASE_AUTH_DOMAIN, sync: false }
+      - { key: VITE_FIREBASE_PROJECT_ID, sync: false }
+      - { key: VITE_FIREBASE_STORAGE_BUCKET, sync: false }
+      - { key: VITE_FIREBASE_MESSAGING_SENDER_ID, sync: false }
+      - { key: VITE_FIREBASE_APP_ID, sync: false }
+  - type: web
+    name: house-by-us-admin
+    runtime: docker
+    healthCheckPath: /health
+    envVars:
+      - { key: SERVICE, value: admin }
+      - { key: DATABASE_URL, sync: false }
+      - { key: DB_CA, sync: false }
+      - { key: FIREBASE_PROJECT_ID, sync: false }
+      - { key: ADMIN_EMAIL, sync: false }
+      - { key: APP_URL, sync: false }
+      - { key: PAYNOW_INTEGRATION_ID, sync: false }
+      - { key: PAYNOW_INTEGRATION_KEY, sync: false }
+      - { key: PAYNOW_AUTH_EMAIL, sync: false }
+      - { key: VITE_FIREBASE_API_KEY, sync: false }
+      - { key: VITE_FIREBASE_AUTH_DOMAIN, sync: false }
+      - { key: VITE_FIREBASE_PROJECT_ID, sync: false }
+      - { key: VITE_FIREBASE_STORAGE_BUCKET, sync: false }
+      - { key: VITE_FIREBASE_MESSAGING_SENDER_ID, sync: false }
+      - { key: VITE_FIREBASE_APP_ID, sync: false }
