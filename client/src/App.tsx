@@ -10,6 +10,9 @@ const btn = "rounded-md bg-clay-500 px-4 py-2 text-sm font-semibold text-white h
 const input = "w-full rounded-md border border-ink-900/20 bg-white px-3 py-2 text-sm";
 const card = "rounded-xl border border-ink-900/10 bg-white p-4";
 
+const SUPPORT = "0774497837";
+const SupportLink = () => <a className="underline" href="tel:+263774497837">{SUPPORT}</a>;
+
 function Shell({ children }: { children: ReactNode }) {
   const { user, loading, requireAuth, signOut } = useAuth();
   return (
@@ -27,6 +30,7 @@ function Shell({ children }: { children: ReactNode }) {
           <button className={btn} onClick={() => requireAuth(() => {})}>Sign in</button>
         </div>
       )}
+      <footer className="mt-10 text-center text-sm text-ink-600">Support line: <SupportLink /></footer>
     </div>
   );
 }
@@ -56,6 +60,7 @@ function Pay({ onPaid }: { onPaid: () => void }) {
           ? <>Enter code <b>{pay.data.code}</b> in InnBucks, or <a className="underline" href={`com.innbucks.customer://purchase?paymentToken=${pay.data.code}`}>open the app</a>.</>
           : "Approve the prompt on your phone with your PIN. Waiting for confirmation…")}
       </p>
+      <p className="text-sm text-ink-600 sm:col-span-4">EcoCash or other payment problem? Call <SupportLink /> and have your confirmation message ready.</p>
     </form>
   );
 }
