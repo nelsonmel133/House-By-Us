@@ -81,7 +81,7 @@ export const appRouter = t.router({
       await refresh(p.id).catch(console.error);
   }),
 
-  apply: authed.input(z.object({ name: z.string().min(2).max(120), phone: z.string().regex(/^(\+263|0)7\d{8}$/, "Enter a Zimbabwe mobile number") }))
+  applyLandlord: authed.input(z.object({ name: z.string().min(2).max(120), phone: z.string().regex(/^(\+263|0)7\d{8}$/, "Enter a Zimbabwe mobile number") }))
     .mutation(({ ctx, input }) => q(`INSERT INTO landlords(uid,name,phone) VALUES(?,?,?)
       ON DUPLICATE KEY UPDATE name=VALUES(name), phone=VALUES(phone), status=IF(status='rejected','pending',status)`, [ctx.user.uid, input.name, input.phone])),
   addListing: authed.input(z.object({

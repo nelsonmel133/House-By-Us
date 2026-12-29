@@ -137,7 +137,7 @@ function Landlord() {
   const utils = trpc.useUtils();
   const me = trpc.me.useQuery();
   const mine = trpc.myListings.useQuery();
-  const apply = trpc.apply.useMutation({ onSuccess: () => utils.me.invalidate() });
+  const apply = trpc.applyLandlord.useMutation({ onSuccess: () => utils.me.invalidate() });
   const add = trpc.addListing.useMutation({ onSuccess: () => utils.myListings.invalidate() });
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
   const [files, setFiles] = useState<File[]>([]);
