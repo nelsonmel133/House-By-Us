@@ -46,6 +46,7 @@ export const appRouter = t.router({
     const c = await pool.getConnection();
     try {
       await c.query("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED");
+      await c.query("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED");
       await c.beginTransaction();
       await c.query("SELECT uid FROM users WHERE uid=? FOR UPDATE", [ctx.user.uid]); // one unlock at a time per user
       const [[l]] = await c.query<any[]>("SELECT id FROM listings WHERE id=? AND status='approved'", [input]);
