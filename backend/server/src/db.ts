@@ -18,7 +18,7 @@ export async function migrate() {
   ]) await q(`CREATE TABLE IF NOT EXISTS ${s}`);
   // landlords no longer wait for approval: only houses are reviewed
   await q("UPDATE landlords SET status='approved' WHERE status='pending'");
-  for (const col of ["payments ADD COLUMN amount INT NOT NULL DEFAULT 1", "payments ADD COLUMN houses INT NOT NULL DEFAULT 10", "listings ADD COLUMN note VARCHAR(255) NOT NULL DEFAULT ''"])
+  for (const col of ["listings ADD COLUMN services VARCHAR(500) NOT NULL DEFAULT ''", "photos ADD COLUMN inside TINYINT NOT NULL DEFAULT 0", "payments ADD COLUMN amount INT NOT NULL DEFAULT 1", "payments ADD COLUMN houses INT NOT NULL DEFAULT 10", "listings ADD COLUMN note VARCHAR(255) NOT NULL DEFAULT ''"])
     await q(`ALTER TABLE ${col}`).catch((e) => { if (e.code !== "ER_DUP_FIELDNAME") throw e; });
   // databases created before institutions were added
   await q("ALTER TABLE listings ADD COLUMN near VARCHAR(700) NOT NULL DEFAULT ''").catch((e) => { if (e.code !== "ER_DUP_FIELDNAME") throw e; });

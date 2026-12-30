@@ -4,8 +4,9 @@ import {
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
 } from "firebase/auth";
-import { Chrome, ShieldCheck, GraduationCap, Loader2, AlertCircle } from "lucide-react";
+import { ShieldCheck, GraduationCap, Loader2, AlertCircle } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -62,6 +63,21 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
     setError(null);
     setMode("signin");
     setLoadingAction(null);
+  }
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  async function handleForgotPassword() {
+    setNotice("");
+    if (!email.trim()) return setError("Fill in your email address first, then press Forgot password.");
+    setError(null);
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      setNotice("If an account exists for that email, a reset link is on its way. Check spam too.");
+    } catch (err) {
+      setError(friendlyAuthError((err as { code?: string }).code ?? ""));
+    }
   }
 
   async function handleGoogleSignIn() {
@@ -136,14 +152,14 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
           <Button
             variant="outline"
             size="lg"
-            className="justify-center gap-3"
+            className="justify-center gap-3 border-2 border-[#4285F4] bg-white font-semibold"
             disabled={loadingAction !== null}
             onClick={handleGoogleSignIn}
           >
             {loadingAction === "google" ? (
               <Loader2 className="h-4.5 w-4.5 animate-spin" />
             ) : (
-              <Chrome className="h-4.5 w-4.5" />
+              <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" className="h-5 w-5" />
             )}
             Continue with Google
           </Button>
@@ -172,7 +188,7 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
             <Label htmlFor="signin-password">Password</Label>
             <Input
               id="signin-password"
-              type="password"
+              type={showPassword ? "text" : "password"}
               required
               minLength={6}
               autoComplete={mode === "signin" ? "current-password" : "new-password"}
@@ -181,6 +197,15 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
+          <div className="flex items-center justify-between text-xs">
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} /> Show password
+            </label>
+            {mode === "signin" && (
+              <button type="button" className="font-semibold text-clay-600 hover:underline" onClick={handleForgotPassword}>Forgot password?</button>
+            )}
+          </div>
+          {notice && <p role="status" className="text-xs">{notice}</p>}
           <Button type="submit" size="lg" className="justify-center gap-2" disabled={loadingAction !== null}>
             {loadingAction === "email" && <Loader2 className="h-4.5 w-4.5 animate-spin" />}
             {mode === "signin" ? "Sign in" : "Create account"}

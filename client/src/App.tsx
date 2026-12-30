@@ -10,15 +10,33 @@ const btn = "inline-block rounded-full bg-clay-500 px-4 py-2 text-sm font-semibo
 const input = "w-full rounded-md border border-ink-900/20 bg-white px-3 py-2 text-sm";
 const card = "rounded-2xl border border-ink-900/10 bg-white p-4 shadow-card";
 
-const SUPPORT = "0774497837";
-const SupportLink = () => <a className="underline" href="tel:+263774497837">{SUPPORT}</a>;
 
 const PHONES = ["0774497837", "0781482977"];
-const EMAIL = "crisswellmathe@gmail.com";
+const EMAILS = ["vimbaidhoro@gmail.com", "crisswellmathe@gmail.com"];
+const SERVICES = ["WiFi", "Reliable water", "Backup power", "Hot water", "Bed", "Wardrobe", "Study desk", "Kitchen", "Security", "Laundry", "Cleaning", "Parking"];
 const intl = (p: string) => p.replace(/^0/, "263").replace("+", "");
 
+function Gallery() {
+  const rooms = trpc.showcase.useQuery();
+  if (!rooms.data?.length) return null;
+  return (
+    <section className="mt-10">
+      <h2 className="font-display text-3xl font-bold text-forest-500">Inside our rooms</h2>
+      <div className="weave my-3" />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {rooms.data.map((r) => (
+          <figure key={r.id} className={`${card} overflow-hidden p-0`}>
+            <img src={r.photo} alt={`Inside a ${r.roomType.toLowerCase()} room`} loading="lazy" className="h-56 w-full object-cover" />
+            <figcaption className="p-4 text-sm"><b>{r.roomType} room</b><p>{r.services.join(" · ")}</p></figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function Home({ start }: { start: () => void }) {
-  const steps = [["Sign in", "A free account with Google or email."], ["Browse", "Filter by your institution and rent, on a list or map."], ["Open and chat", "$1 opens 10 houses, with contacts and messaging."]];
+  const steps = [["Sign in", "A free account with Google or email."], ["Browse", "Filter by your institution and rent, on a list or map."], ["Deposit and view", "A $1 deposit lets you view 10 houses, with landlord contacts."]];
   return (
     <>
       <section className="brand-bg overflow-hidden rounded-3xl px-6 py-12 text-white md:grid md:grid-cols-[1.4fr_1fr] md:items-center md:px-12 md:py-16">
@@ -39,6 +57,7 @@ function Home({ start }: { start: () => void }) {
         <p className="my-3">Add your house straight away. It goes live once we confirm it is genuine.</p>
         <Link href="/landlord" onClick={start} className={btn}>Add your house</Link>
       </section>
+      <Gallery />
     </>
   );
 }
@@ -61,7 +80,7 @@ function Shell({ children }: { children: ReactNode }) {
       <footer className="bg-forest-700 text-sm text-white">
         <div className="mx-auto grid max-w-6xl gap-4 px-4 py-8 sm:grid-cols-3">
           <div className="flex items-center gap-3"><img src="/icon.png" alt="" className="h-12 w-12" /><p>Student housing across Zimbabwe.</p></div>
-          <div><p className="font-bold">Support and contact</p>{PHONES.map((p) => <p key={p}><a href={`tel:+${intl(p)}`}>{p}</a></p>)}<a href={`mailto:${EMAIL}`}>{EMAIL}</a></div>
+          <div><p className="font-bold">Support and contact</p>{PHONES.map((p) => <p key={p}><a href={`tel:+${intl(p)}`}>{p}</a></p>)}{EMAILS.map((e) => <p key={e}><a href={`mailto:${e}`}>{e}</a></p>)}</div>
           <p>Messages sent on House-By-Us may be reviewed by our admins for safety.</p>
         </div>
       </footer>
@@ -101,7 +120,8 @@ function Messages() {
 }
 
 function Pay({ onPaid }: { onPaid: () => void }) {
-  const [method, setMethod] = useState<"ecocash" | "onemoney" | "innbucks">("ecocash");
+  const [method, setMethod] = useState<"" | "ecocash" | "onemoney" | "innbucks">("");
+  const [problem, setProblem] = useState("");
   const [phone, setPhone] = useState("");
   const [amount, setAmount] = useState(1);
   const pay = trpc.pay.useMutation();
@@ -109,23 +129,31 @@ function Pay({ onPaid }: { onPaid: () => void }) {
   useEffect(() => { if (status.data === "paid") { onPaid(); pay.reset(); } }, [status.data]);
   const waiting = !!pay.data && status.data !== "failed";
   return (
-    <form className={`${card} mb-4 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]`} onSubmit={(e) => { e.preventDefault(); pay.mutate({ method, phone, amount }); }}>
+    <form className={`${card} mb-4 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]`} noValidate onSubmit={(e) => {
+      e.preventDefault(); pay.reset();
+      const number = phone.replace(/\s/g, "");
+      if (!method) return setProblem("Choose EcoCash, OneMoney or InnBucks before proceeding.");
+      if (!number) return setProblem("Fill in your phone number before proceeding.");
+      if (!/^07[1378]\d{7}$/.test(number)) return setProblem("Your phone number should have 10 digits, like 0771234567.");
+      setProblem(""); pay.mutate({ method, phone: number, amount });
+    }}>
       <select className={input} value={amount} onChange={(e) => setAmount(Number(e.target.value))} aria-label="Amount">
-        {[1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>${n}: {n * 10} houses</option>)}
+        {[1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>${n} deposit: view {n * 10} houses</option>)}
       </select>
       <select className={input} value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
-        <option value="ecocash">EcoCash</option><option value="onemoney">OneMoney</option><option value="innbucks">InnBucks</option>
+        <option value="">Payment method</option><option value="ecocash">EcoCash</option><option value="onemoney">OneMoney</option><option value="innbucks">InnBucks</option>
       </select>
       <input className={input} placeholder="0771234567" value={phone} onChange={(e) => setPhone(e.target.value)} />
-      <button className={btn} disabled={pay.isPending || waiting}>Pay ${amount}</button>
+      <button className={btn} disabled={pay.isPending || waiting}>Deposit ${amount}</button>
       <p className="text-sm sm:col-span-4" role="status">
-        {pay.error?.message}
-        {status.data === "failed" && "Payment was not completed. Try again."}
+        {problem && <b className="text-clay-700">{problem}</b>}
+        {pay.error && <b className="text-clay-700">{pay.error.data?.code === "BAD_REQUEST" && !pay.error.message.startsWith("[") ? pay.error.message : "Something went wrong. Please try again."}</b>}
+        {status.data === "failed" && "Your deposit was not completed. Check your balance and PIN, then try again."}
         {waiting && (pay.data?.code
           ? <>Enter code <b>{pay.data.code}</b> in InnBucks, or <a className="underline" href={`com.innbucks.customer://purchase?paymentToken=${pay.data.code}`}>open the app</a>.</>
           : "Approve the prompt on your phone with your PIN. Waiting for confirmation…")}
       </p>
-      <p className="text-sm text-ink-600 sm:col-span-4">EcoCash or other payment problem? Call <SupportLink /> and have your confirmation message ready.</p>
+      <p className="text-sm text-ink-600 sm:col-span-4">Problem with your deposit? Use the support contacts at the bottom of the page.</p>
     </form>
   );
 }
@@ -151,9 +179,9 @@ function Browse() {
     <>
       <div className="brand-bg mb-4 flex items-center gap-4 rounded-3xl p-5 text-white">
         <img src="/icon.png" alt="" className="h-16 w-16" />
-        <div><h1 className="font-display text-2xl font-bold">Find your room near campus</h1><p>Houses you can still open: {credits}</p></div>
+        <div><h1 className="font-display text-2xl font-bold">Find your room near campus</h1><p>Houses you can still view: {credits}</p></div>
       </div>
-      {wanted && credits < 1 && <p className="mb-2">Pay below and the house you chose opens by itself.</p>}
+      {wanted && credits < 1 && <p className="mb-2">Make a deposit below and the house you chose opens by itself.</p>}
       <div id="pay"><Pay onPaid={refresh} /></div>
       <div className="mb-3 flex flex-col gap-2 sm:flex-row">
         <select className={input} value={school} onChange={(e) => setSchool(e.target.value)} aria-label="Institution">
@@ -176,6 +204,7 @@ function Browse() {
               <h2 className="mt-2 font-display text-lg font-bold">{h.details?.title ?? `${h.roomType} room in ${h.area}`}</h2>
               <p className="text-sm">${h.price} a month, {h.roomType.toLowerCase()}, {h.area}</p>
               <p className="text-sm text-ink-600">Near {h.near.join(", ")}</p>
+              <p className="text-sm">{h.services.join(" · ")}</p>
               {h.details ? (
                 <div className="mt-2 text-sm">
                   <p>{h.details.address}</p><p className="my-2 whitespace-pre-line">{h.details.description}</p>
@@ -188,12 +217,13 @@ function Browse() {
                   </div>
                 </div>
               ) : (
-                <button className={`${btn} mt-2`} disabled={unlock.isPending} onClick={() => { if (credits > 0) unlock.mutate(h.id); else { setWanted(h.id); document.getElementById("pay")?.scrollIntoView({ behavior: "smooth" }); } }}>Open full details</button>
+                <button className={`${btn} mt-2`} disabled={unlock.isPending} onClick={() => { if (credits > 0) unlock.mutate(h.id); else { setWanted(h.id); document.getElementById("pay")?.scrollIntoView({ behavior: "smooth" }); } }}>View full house</button>
               )}
             </article>
           ))}
         </div>
       </div>
+      <Gallery />
     </>
   );
 }
@@ -214,6 +244,8 @@ function Landlord() {
   const add = trpc.addListing.useMutation({ onSuccess: () => utils.myListings.invalidate() });
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
   const [files, setFiles] = useState<File[]>([]);
+  const [outside, setOutside] = useState<File[]>([]);
+  const [services, setServices] = useState<string[]>([]);
   const [near, setNear] = useState<string[]>([]);
   const fields = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; };
   if (me.data?.landlord === "rejected") return <p className={card}>This account is blocked. Contact support.</p>;
@@ -222,7 +254,7 @@ function Landlord() {
       const f = fields(e);
       if (!pos) return alert("Tap the map to mark where the house is.");
       if (!near.length) return alert("Choose at least one nearby institution.");
-      add.mutate({ name: f.name, phone: f.phone, title: f.title, area: f.area, address: f.address, description: f.description, price: Number(f.price), roomType: f.roomType as "Single", ...pos, near, photos: await Promise.all(files.map(shrink)) });
+      add.mutate({ name: f.name, phone: f.phone, title: f.title, area: f.area, address: f.address, description: f.description, price: Number(f.price), roomType: f.roomType as "Single", ...pos, near, services, photos: await Promise.all(files.map(shrink)), outsidePhotos: await Promise.all(outside.map(shrink)) });
     }}>
       {mine.data?.map((l) => <p key={l.id} className={card}>{l.title}: {l.status}{l.status === "rejected" && l.note ? `. ${l.note}` : ""}</p>)}
       <h1 className="font-display text-2xl font-bold">Add a house</h1>
@@ -242,7 +274,12 @@ function Landlord() {
       </fieldset>
       <select name="roomType" className={input}><option>Single</option><option>Shared</option><option>Self-contained</option></select>
       <textarea name="description" className={input} placeholder="Description (at least 20 characters)" minLength={20} required />
-      <label className="block text-sm">Photos, up to 4<input type="file" accept="image/*" multiple required onChange={(e) => setFiles([...(e.target.files ?? [])].slice(0, 4))} /></label>
+      <fieldset className={`${card} grid grid-cols-2 text-sm`}>
+        <legend>Services you provide</legend>
+        {SERVICES.map((n) => <label key={n} className="flex gap-2 py-1"><input type="checkbox" checked={services.includes(n)} onChange={(e) => setServices(e.target.checked ? [...services, n] : services.filter((x) => x !== n))} />{n}</label>)}
+      </fieldset>
+      <label className="block text-sm">Inside photos, up to 4 (shown to everyone as adverts)<input type="file" accept="image/*" multiple required onChange={(e) => setFiles([...(e.target.files ?? [])].slice(0, 4))} /></label>
+      <label className="block text-sm">Outside photos, up to 2 (shown only after a deposit)<input type="file" accept="image/*" multiple onChange={(e) => setOutside([...(e.target.files ?? [])].slice(0, 2))} /></label>
       <p className="text-sm">Tap the map where the house is.</p>
       <div className="relative z-0 h-72"><HouseMap points={pos ? [{ id: "pick", ...pos, label: "Here" }] : []} onPick={(lat, lng) => setPos({ lat, lng })} /></div>
       <button className={btn} disabled={add.isPending}>Send for approval</button>

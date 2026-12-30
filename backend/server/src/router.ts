@@ -17,14 +17,14 @@ const credits = async (uid: string) => {
   return Number(r.n);
 };
 const photoUrls = async (id: string, all: boolean) =>
-  (await q(`SELECT id FROM photos WHERE listingId=? ${all ? "" : "AND idx=0"} ORDER BY idx`, [id])).map((p) => `/img/${p.id}`);
+  (await q(`SELECT id FROM photos WHERE listingId=? ${all ? "" : "AND inside=1"} ORDER BY idx`, [id])).map((p) => `/img/${p.id}`);
 
 /** Locked houses never send address, description, contacts or exact position to the browser. */
 async function view(l: any, open: boolean) {
   const [owner] = open ? await q("SELECT l.name, l.phone, u.email FROM landlords l JOIN users u USING(uid) WHERE l.uid=?", [l.uid]) : [];
   return {
     id: l.id as string, area: l.area as string, price: l.price as number, roomType: l.roomType as string,
-    status: l.status as string, near: String(l.near ?? "").split("|").filter(Boolean), open, photos: await photoUrls(l.id, open),
+    status: l.status as string, near: String(l.near ?? "").split("|").filter(Boolean), services: String(l.services ?? "").split("|").filter(Boolean), open, photos: await photoUrls(l.id, open),
     lat: open ? (l.lat as number) : Math.round(l.lat * 200) / 200,
     lng: open ? (l.lng as number) : Math.round(l.lng * 200) / 200,
     details: open ? { title: l.title as string, address: l.address as string, description: l.description as string,
@@ -37,11 +37,18 @@ async function member(uid: string, listingId: string, studentUid?: string) {
   const [house] = await q("SELECT uid FROM listings WHERE id=?", [listingId]);
   const student = house?.uid === uid ? studentUid : uid;
   const [ok] = student ? await q("SELECT 1 FROM unlocks WHERE uid=? AND listingId=?", [student, listingId]) : [];
-  if (!house || !ok) throw fail("Open this house first to chat with the landlord.");
+  if (!house || !ok) throw fail("View this house first to chat with the landlord.");
   return student!;
 }
 
 export const appRouter = t.router({
+  /** Public advert: inside photos and services only. No price, address, map or contacts. */
+  showcase: t.procedure.query(async () => {
+    const rows = await q(`SELECT id, roomType, services FROM listings h WHERE status='approved'
+      AND EXISTS (SELECT 1 FROM photos p WHERE p.listingId=h.id AND p.inside=1) ORDER BY created DESC LIMIT 6`);
+    return Promise.all(rows.map(async (l) => ({ id: l.id as string, roomType: l.roomType as string,
+      services: String(l.services).split("|").filter(Boolean), photo: (await photoUrls(l.id, false))[0] })));
+  }),
   me: authed.query(async ({ ctx }) => {
     const [l] = await q("SELECT status FROM landlords WHERE uid=?", [ctx.user.uid]);
     return { isAdmin: ctx.user.isAdmin, landlord: (l?.status ?? null) as string | null, credits: await credits(ctx.user.uid) };
@@ -61,12 +68,12 @@ export const appRouter = t.router({
       if (!l) throw fail("That house is no longer available.");
       const [[r]] = await c.query<any[]>(`SELECT (SELECT COALESCE(SUM(houses),0) FROM payments WHERE uid=? AND status='paid')
         - (SELECT COUNT(*) FROM unlocks WHERE uid=?) AS n`, [ctx.user.uid, ctx.user.uid]);
-      if (Number(r.n) < 1) throw fail("Pay to open more houses.");
+      if (Number(r.n) < 1) throw fail("Make a deposit to view more houses.");
       await c.query("INSERT IGNORE INTO unlocks VALUES(?,?)", [ctx.user.uid, input]);
       await c.commit();
     } catch (e) { await c.rollback(); throw e; } finally { c.release(); }
   }),
-  pay: authed.input(z.object({ method: z.enum(["ecocash", "onemoney", "innbucks"]), amount: z.number().int().min(1).max(20), phone: z.string().regex(/^07[1378]\d{7}$/, "Use the format 0771234567") }))
+  pay: authed.input(z.object({ method: z.enum(["ecocash", "onemoney", "innbucks"]), amount: z.number().int().min(1).max(20), phone: z.string().regex(/^07[1378]\d{7}$/, "Enter your mobile money number like 0771234567.") }))
     .mutation(async ({ ctx, input }) => {
       const id = randomUUID();
       await q("INSERT INTO payments(id,uid,method,amount,houses) VALUES(?,?,?,?,?)", [id, ctx.user.uid, input.method, input.amount, input.amount * 10]);
@@ -76,7 +83,7 @@ export const appRouter = t.router({
         return { id, code: r.get("authorizationcode"), instructions: r.get("instructions") };
       } catch (e) {
         console.error(e);
-        throw fail(e instanceof Error ? e.message : "Payment could not start.");
+        throw fail("Your deposit could not start. Check your number and try again, or call support.");
       }
     }),
   payStatus: authed.input(z.string().uuid()).query(async ({ ctx, input }) => {
@@ -96,14 +103,17 @@ export const appRouter = t.router({
     lat: z.number().min(-22.5).max(-15.5), lng: z.number().min(25).max(33.1),
     near: z.array(z.string().min(2).max(100).regex(/^[^|]+$/)).min(1).max(6),
     photos: z.array(z.string().max(1_500_000)).min(1).max(4),
+    outsidePhotos: z.array(z.string().max(1_500_000)).max(2).default([]),
+    services: z.array(z.string().max(40).regex(/^[^|]+$/)).max(12).default([]),
   })).mutation(async ({ ctx, input: i }) => {
     const [l] = await q("SELECT status FROM landlords WHERE uid=?", [ctx.user.uid]);
     if (l?.status === "rejected") throw fail("This account is blocked. Contact support.");
     await q("INSERT INTO landlords(uid,name,phone,status) VALUES(?,?,?,'approved') ON DUPLICATE KEY UPDATE name=VALUES(name), phone=VALUES(phone)", [ctx.user.uid, i.name, i.phone]);
     const id = randomUUID();
-    for (const [n, p] of i.photos.entries()) await q("INSERT INTO photos VALUES(?,?,?,?)", [randomUUID(), id, n, Buffer.from(p, "base64")]);
-    await q("INSERT INTO listings(id,uid,title,area,address,description,price,roomType,lat,lng,near) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-      [id, ctx.user.uid, i.title, i.area, i.address, i.description, i.price, i.roomType, i.lat, i.lng, i.near.join("|")]);
+    for (const [n, p] of [...i.photos, ...i.outsidePhotos].entries())
+      await q("INSERT INTO photos(id,listingId,idx,data,inside) VALUES(?,?,?,?,?)", [randomUUID(), id, n, Buffer.from(p, "base64"), n < i.photos.length ? 1 : 0]);
+    await q("INSERT INTO listings(id,uid,title,area,address,description,price,roomType,lat,lng,near,services) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+      [id, ctx.user.uid, i.title, i.area, i.address, i.description, i.price, i.roomType, i.lat, i.lng, i.near.join("|"), i.services.join("|")]);
   }),
   myListings: authed.query(({ ctx }) => q<{ id: string; title: string; status: string; note: string }>("SELECT id,title,status,note FROM listings WHERE uid=?", [ctx.user.uid])),
 

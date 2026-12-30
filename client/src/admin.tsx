@@ -15,14 +15,14 @@ const client = api.createClient({ links: [httpBatchLink({ url: "/trpc", async he
 } })] });
 const btn = "rounded-md bg-clay-500 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-40";
 const card = "rounded-xl border border-ink-900/10 bg-white p-4 text-sm";
-const CHECKS = ["I spoke to the landlord", "The location is correct", "The photos are of this house"];
+const CHECKS = ["I spoke to the landlord", "The location is correct", "The photos are of this house", "Public photos show only the inside"];
 
 function House({ h, review, remove }: { h: any; review: (status: "approved" | "rejected", note: string) => void; remove: () => void }) {
   const [done, setDone] = useState<string[]>([]);
   return (
     <div className={card}>
       <p className="font-semibold">{h.title}, ${h.price} a month ({h.status})</p>
-      <p>{h.address}. Near {String(h.near).split("|").join(", ")}</p><p className="whitespace-pre-line">{h.description}</p>
+      <p>{h.address}. Near {String(h.near).split("|").join(", ")}</p><p className="whitespace-pre-line">{h.description}</p><p>Services: {String(h.services).split("|").join(", ")}</p>
       <div className="my-2 flex gap-2 overflow-x-auto">{h.photos.map((s: string) => <a key={s} href={s} target="_blank"><img src={s} alt="" className="h-24 rounded" /></a>)}</div>
       <a className="underline" target="_blank" href={`https://www.openstreetmap.org/?mlat=${h.lat}&mlon=${h.lng}#map=17/${h.lat}/${h.lng}`}>Check location</a>
       {h.status !== "approved" && CHECKS.map((c) => <label key={c} className="flex gap-2"><input type="checkbox" checked={done.includes(c)} onChange={(e) => setDone(e.target.checked ? [...done, c] : done.filter((x) => x !== c))} />{c}</label>)}
@@ -72,18 +72,20 @@ function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState("");
+  const [show, setShow] = useState(false);
   const run = (task: () => Promise<unknown>, ok = "") => task().then(() => setMsg(ok)).catch((e) => setMsg(e.code ?? e.message));
   const field = "w-full rounded-md border border-ink-900/20 bg-white px-3 py-2 text-sm";
   return (
     <form className={`${card} max-w-sm space-y-3`} onSubmit={(e) => { e.preventDefault(); run(() => signInWithEmailAndPassword(auth, email, password)); }}>
       <input className={field} type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      <input className={field} type="password" placeholder="Password (6 or more characters)" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <input className={field} type={show ? "text" : "password"} placeholder="Password (6 or more characters)" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <label className="flex gap-2"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />Show password</label>
       <div className="flex flex-wrap gap-3">
         <button className={btn}>Sign in</button>
         <button type="button" className="underline" onClick={() => run(async () => sendEmailVerification((await createUserWithEmailAndPassword(auth, email, password)).user), "Check your email, click the link, then reload this page.")}>Create account</button>
-        <button type="button" className="underline" onClick={() => run(() => sendPasswordResetEmail(auth, email), "If the account exists, a reset email was sent. Check spam too.")}>Reset password</button>
+        <button type="button" className="underline" onClick={() => run(() => sendPasswordResetEmail(auth, email), "If the account exists, a reset email was sent. Check spam too.")}>Forgot password?</button>
       </div>
-      <button type="button" className="underline" onClick={() => run(() => signInWithPopup(auth, googleProvider))}>Sign in with Google instead</button>
+      <button type="button" onClick={() => run(() => signInWithPopup(auth, googleProvider))}><span className="inline-flex items-center gap-2 rounded-full border-2 border-[#4285F4] bg-white px-4 py-2 font-semibold"><img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" className="h-5 w-5" />Sign in with Google</span></button>
       <p role="status">{msg}</p>
     </form>
   );
