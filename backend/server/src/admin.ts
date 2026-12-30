@@ -11,7 +11,7 @@ import { refresh } from "./paynow";
 
 const t = initTRPC.context<{ user: Awaited<ReturnType<typeof userFrom>> }>().create();
 const admin = t.procedure.use(({ ctx, next }) => {
-  if (!ctx.user?.isAdmin) throw new TRPCError({ code: "FORBIDDEN", message: "This account is not the admin." });
+  if (!ctx.user?.isAdmin) throw new TRPCError({ code: "FORBIDDEN", message: ctx.user ? ctx.user.email + " is signed in but is not on the admin list" : "Server could not verify your sign-in, check the logs" });
   return next();
 });
 
