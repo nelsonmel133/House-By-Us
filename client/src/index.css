@@ -70,3 +70,7 @@
     background: #fff;
   }
 }
+
+/* gradient and woven band taken from the app icon */
+.brand-bg { background: linear-gradient(135deg, #2f9455 0%, #1f6a68 30%, #173a73 65%, #c4621a 115%); }
+.weave { height: 28px; background: repeating-linear-gradient(45deg, rgba(23,58,115,.18) 0 3px, transparent 3px 12px), repeating-linear-gradient(-45deg, rgba(23,58,115,.18) 0 3px, transparent 3px 12px); }

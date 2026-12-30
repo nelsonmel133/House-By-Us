@@ -14,13 +14,13 @@ export default {
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         clay: {
-          50: "#FDF3EE",
+          50: "#FFF6EA",
           100: "#FAE3D6",
           200: "#F3C2A6",
           300: "#E89C72",
           400: "#DA7548",
-          500: "#C2542D", // primary brand — red clay/brick
-          600: "#A24323",
+          500: "#C4621A", // pin orange
+          600: "#A45015",
           700: "#82341B",
           800: "#5E2614",
           900: "#3E190D",
@@ -31,8 +31,8 @@ export default {
           200: "#A6C1AB",
           300: "#719A79",
           400: "#48714F",
-          500: "#1F3D2B", // deep msasa green
-          600: "#1A3324",
+          500: "#173A73", // icon navy
+          600: "#122F5E",
           700: "#15291D",
           800: "#0F1E15",
           900: "#0A140E",

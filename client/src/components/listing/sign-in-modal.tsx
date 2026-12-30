@@ -114,7 +114,7 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
         <DialogHeader className="text-center">
           <DialogTitle>{mode === "signin" ? "Sign in to continue" : "Create your account"}</DialogTitle>
           <DialogDescription>
-            {context ?? "Create a free student account to contact verified landlords directly."}
+            {context ?? "Free account for students and landlords."}
           </DialogDescription>
         </DialogHeader>
 
@@ -163,7 +163,7 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
               type="email"
               required
               autoComplete="email"
-              placeholder="you@students.uz.ac.zw"
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
@@ -221,7 +221,7 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
 
         <div className="flex items-center gap-2 rounded-lg bg-sand-100 px-3 py-2.5 text-xs text-ink-600">
           <ShieldCheck className="h-4 w-4 shrink-0 text-forest-600" />
-          We only use this to verify you're a real student and protect landlords from spam inquiries.
+          We use this to keep your houses and messages private to you.
         </div>
 
         <p className="text-center text-xs text-ink-400">

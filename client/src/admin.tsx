@@ -48,12 +48,13 @@ function Panel() {
     Landlords: d.landlords.map((l: any) => (
       <div key={l.uid} className={card}><p>{l.name}, <a className="underline" href={`tel:${l.phone}`}>{l.phone}</a>, {l.email} ({l.status})</p>
         <div className="mt-2 flex gap-3">
-          {l.status !== "approved" && <button className={btn} onClick={() => review.mutate({ kind: "landlords", id: l.uid, status: "approved" })}>Approve</button>}
+          {l.status !== "approved" && <button className={btn} onClick={() => review.mutate({ kind: "landlords", id: l.uid, status: "approved" })}>{l.status === "rejected" ? "Unblock" : "Approve"}</button>}
           <button className="underline" onClick={() => confirm("Block this landlord and hide all their houses?") && review.mutate({ kind: "landlords", id: l.uid, status: "rejected" })}>Block</button>
         </div></div>)),
     Students: d.students.map((s: any) => (
       <div key={s.uid} className={card}><p>{s.email}: paid ${String(s.paid)}, {String(s.credits)} houses left</p>
         <button className="underline" onClick={() => { const n = Number(prompt("How many free houses?", "10")); if (n) grant.mutate({ uid: s.uid, houses: n }); }}>Give houses</button></div>)),
+    Messages: d.messages.map((m: any) => <div key={m.id} className={card}><p className="font-semibold">{m.email} about {m.title}</p><p>{m.body}</p></div>),
     Payments: d.payments.map((p: any) => (
       <div key={p.id} className={card}><p>{p.email}: ${p.amount}, {p.houses} houses, {p.method} ({p.status})</p>
         {p.status !== "paid" && p.method !== "grant" && <button className="underline" onClick={() => recheck.mutate(p.id)}>Check with Paynow</button>}</div>)),
@@ -95,7 +96,7 @@ function App() {
   return (
     <main className="mx-auto max-w-3xl p-4">
       <header className="mb-4 flex items-center justify-between">
-        <h1 className="font-display text-2xl font-bold">House-By-Us admin</h1>
+        <h1 className="flex items-center gap-2 font-display text-2xl font-bold"><img src="/icon.png" alt="" className="h-10 w-10" />House-By-Us admin</h1>
         {user && <button className="text-sm underline" onClick={() => signOut(auth)}>Sign out</button>}
       </header>
       {!user ? <Login /> : user.emailVerified ? <Panel key={user.uid} /> : <p className={card}>Open the verification email sent to {user.email}, click the link, then reload this page.</p>}

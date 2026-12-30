@@ -6,31 +6,96 @@ import { AuthProvider, useAuth } from "@/lib/auth-context";
 import { HouseMap } from "./Map";
 import { INSTITUTIONS } from "./institutions";
 
-const btn = "rounded-md bg-clay-500 px-4 py-2 text-sm font-semibold text-white hover:bg-clay-600 disabled:opacity-50";
+const btn = "inline-block rounded-full bg-clay-500 px-4 py-2 text-sm font-semibold text-white hover:bg-clay-600 disabled:opacity-50";
 const input = "w-full rounded-md border border-ink-900/20 bg-white px-3 py-2 text-sm";
-const card = "rounded-xl border border-ink-900/10 bg-white p-4";
+const card = "rounded-2xl border border-ink-900/10 bg-white p-4 shadow-card";
 
 const SUPPORT = "0774497837";
 const SupportLink = () => <a className="underline" href="tel:+263774497837">{SUPPORT}</a>;
 
+const PHONES = ["0774497837", "0781482977"];
+const EMAIL = "crisswellmathe@gmail.com";
+const intl = (p: string) => p.replace(/^0/, "263").replace("+", "");
+
+function Home({ start }: { start: () => void }) {
+  const steps = [["Sign in", "A free account with Google or email."], ["Browse", "Filter by your institution and rent, on a list or map."], ["Open and chat", "$1 opens 10 houses, with contacts and messaging."]];
+  return (
+    <>
+      <section className="brand-bg overflow-hidden rounded-3xl px-6 py-12 text-white md:grid md:grid-cols-[1.4fr_1fr] md:items-center md:px-12 md:py-16">
+        <div>
+          <h1 className="font-display text-4xl font-bold leading-tight md:text-6xl">Your room near campus starts here</h1>
+          <p className="my-5 max-w-md text-lg">Boarding houses near universities and colleges across Zimbabwe, checked before they appear.</p>
+          <button className={btn} onClick={start}>Find a house</button>
+          <Link href="/landlord" onClick={start} className="ml-3 inline-block rounded-full border border-white px-4 py-2 text-sm font-semibold">List your house</Link>
+        </div>
+        <img src="/icon.png" alt="House-By-Us" className="mx-auto mt-8 w-56 drop-shadow-2xl md:mt-0 md:w-72" />
+      </section>
+      <div className="weave my-6" />
+      <section className="grid gap-4 md:grid-cols-3">
+        {steps.map(([title, text], n) => <div key={title} className={card}><p className="font-display text-3xl font-bold text-clay-500">{n + 1}</p><h2 className="font-display text-xl font-bold text-forest-500">{title}</h2><p className="text-sm">{text}</p></div>)}
+      </section>
+      <section className="mt-6 rounded-3xl bg-forest-500 p-8 text-center text-white">
+        <h2 className="font-display text-3xl font-bold">Have rooms to let?</h2>
+        <p className="my-3">Add your house straight away. It goes live once we confirm it is genuine.</p>
+        <Link href="/landlord" onClick={start} className={btn}>Add your house</Link>
+      </section>
+    </>
+  );
+}
+
 function Shell({ children }: { children: ReactNode }) {
   const { user, loading, requireAuth, signOut } = useAuth();
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-12">
-      <header className="flex flex-wrap items-center gap-4 py-4 text-sm">
-        <Link href="/" className="mr-auto font-display text-xl font-bold">House-By-Us</Link>
-        <Link href="/">Find a house</Link>
-        <Link href="/landlord">For landlords</Link>
-        {user && <button onClick={signOut}>Sign out</button>}
+    <div className="flex min-h-screen flex-col">
+      <header className="border-b border-ink-900/10 bg-white">
+        <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-3 text-sm font-semibold text-forest-500">
+          <Link href="/" className="mr-auto flex items-center gap-2 font-display text-xl font-bold"><img src="/icon.png" alt="" className="h-10 w-10" />House-By-Us</Link>
+          <Link href="/">Find a house</Link>
+          <Link href="/landlord">For landlords</Link>
+          {user ? <><Link href="/messages">Messages</Link><button onClick={signOut}>Sign out</button></> : <button className={btn} onClick={() => requireAuth(() => {})}>Sign in</button>}
+        </nav>
       </header>
-      {loading ? <p>Loading…</p> : user ? children : (
-        <div className={`${card} mx-auto mt-10 max-w-md text-center`}>
-          <h1 className="font-display text-3xl font-bold">Boarding houses near your campus</h1>
-          <p className="my-3 text-ink-600">Sign in to browse. Every $1 opens full details for 10 houses.</p>
-          <button className={btn} onClick={() => requireAuth(() => {})}>Sign in</button>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
+        {loading ? <p>Loading…</p> : user ? children : <Home start={() => requireAuth(() => {})} />}
+      </main>
+      <footer className="bg-forest-700 text-sm text-white">
+        <div className="mx-auto grid max-w-6xl gap-4 px-4 py-8 sm:grid-cols-3">
+          <div className="flex items-center gap-3"><img src="/icon.png" alt="" className="h-12 w-12" /><p>Student housing across Zimbabwe.</p></div>
+          <div><p className="font-bold">Support and contact</p>{PHONES.map((p) => <p key={p}><a href={`tel:+${intl(p)}`}>{p}</a></p>)}<a href={`mailto:${EMAIL}`}>{EMAIL}</a></div>
+          <p>Messages sent on House-By-Us may be reviewed by our admins for safety.</p>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function Messages() {
+  const utils = trpc.useUtils();
+  const threads = trpc.threads.useQuery(undefined, { refetchInterval: 10000 });
+  const start = new URLSearchParams(window.location.search).get("house");
+  const [open, setOpen] = useState<{ listingId: string; studentUid?: string } | null>(start ? { listingId: start } : null);
+  const chat = trpc.thread.useQuery(open ?? { listingId: "" }, { enabled: !!open, refetchInterval: 5000 });
+  const [body, setBody] = useState("");
+  const send = trpc.send.useMutation({ onSuccess: () => { setBody(""); utils.thread.invalidate(); utils.threads.invalidate(); } });
+  return (
+    <div className="grid gap-4 md:grid-cols-[1fr_2fr]">
+      <div className="space-y-2">
+        <h1 className="font-display text-2xl font-bold text-forest-500">Messages</h1>
+        {threads.data && !threads.data.length && <p className="text-sm">No messages yet.</p>}
+        {threads.data?.map((t) => <button key={t.listingId + t.studentUid} className={`${card} block w-full text-left text-sm`} onClick={() => setOpen({ listingId: t.listingId, studentUid: t.studentUid })}><b>{t.title}</b><br />{t.student}</button>)}
+      </div>
+      {open && (
+        <div className={card}>
+          <div className="mb-3 max-h-[55vh] space-y-2 overflow-y-auto">
+            {chat.data?.map((m) => <p key={m.id} className={`w-fit max-w-[80%] whitespace-pre-line rounded-2xl px-3 py-2 text-sm ${m.mine ? "ml-auto bg-forest-500 text-white" : "bg-sand-200"}`}>{m.body}</p>)}
+          </div>
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (body.trim()) send.mutate({ ...open, body }); }}>
+            <input className={input} value={body} maxLength={1000} placeholder="Write a message" onChange={(e) => setBody(e.target.value)} />
+            <button className={btn} disabled={send.isPending}>Send</button>
+          </form>
+          <p role="alert" className="text-sm">{chat.error?.message ?? send.error?.message}</p>
         </div>
       )}
-      <footer className="mt-10 text-center text-sm text-ink-600">Support line: <SupportLink /></footer>
     </div>
   );
 }
@@ -84,7 +149,10 @@ function Browse() {
   const credits = me.data?.credits ?? 0;
   return (
     <>
-      <p className="mb-3 font-semibold">Houses you can still open: {credits}</p>
+      <div className="brand-bg mb-4 flex items-center gap-4 rounded-3xl p-5 text-white">
+        <img src="/icon.png" alt="" className="h-16 w-16" />
+        <div><h1 className="font-display text-2xl font-bold">Find your room near campus</h1><p>Houses you can still open: {credits}</p></div>
+      </div>
       {wanted && credits < 1 && <p className="mb-2">Pay below and the house you chose opens by itself.</p>}
       <div id="pay"><Pay onPaid={refresh} /></div>
       <div className="mb-3 flex flex-col gap-2 sm:flex-row">
@@ -104,14 +172,20 @@ function Browse() {
           {houses.data && !list.length && <p>No houses match yet. Try another institution or a higher rent.</p>}
           {list.map((h) => (
             <article key={h.id} id={h.id} className={card}>
-              <div className="flex gap-2 overflow-x-auto">{h.photos.map((s) => <img key={s} src={s} alt={`${h.roomType} room in ${h.area}`} className="h-44 rounded-lg object-cover" />)}</div>
+              <div className="flex gap-2 overflow-x-auto">{h.photos.map((s) => <img key={s} src={s} alt={`${h.roomType} room in ${h.area}`} className="h-56 w-full shrink-0 rounded-xl object-cover" />)}</div>
               <h2 className="mt-2 font-display text-lg font-bold">{h.details?.title ?? `${h.roomType} room in ${h.area}`}</h2>
               <p className="text-sm">${h.price} a month, {h.roomType.toLowerCase()}, {h.area}</p>
               <p className="text-sm text-ink-600">Near {h.near.join(", ")}</p>
               {h.details ? (
                 <div className="mt-2 text-sm">
                   <p>{h.details.address}</p><p className="my-2 whitespace-pre-line">{h.details.description}</p>
-                  <p>{h.details.landlord}: <a className="underline" href={`tel:${h.details.phone}`}>{h.details.phone}</a></p>
+                  <p className="font-semibold">{h.details.landlord}: {h.details.phone}</p>
+                  <p>{h.details.email}</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <a className={btn} href={`tel:${h.details.phone}`}>Call</a>
+                    <a className={btn} href={`https://wa.me/${intl(h.details.phone)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+                    <Link className={btn} href={`/messages?house=${h.id}`}>Message</Link>
+                  </div>
                 </div>
               ) : (
                 <button className={`${btn} mt-2`} disabled={unlock.isPending} onClick={() => { if (credits > 0) unlock.mutate(h.id); else { setWanted(h.id); document.getElementById("pay")?.scrollIntoView({ behavior: "smooth" }); } }}>Open full details</button>
@@ -137,34 +211,23 @@ function Landlord() {
   const utils = trpc.useUtils();
   const me = trpc.me.useQuery();
   const mine = trpc.myListings.useQuery();
-  const apply = trpc.applyLandlord.useMutation({ onSuccess: () => utils.me.invalidate() });
   const add = trpc.addListing.useMutation({ onSuccess: () => utils.myListings.invalidate() });
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [near, setNear] = useState<string[]>([]);
   const fields = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; };
-  const status = me.data?.landlord;
-  if (me.isLoading) return <p>Loading…</p>;
-  if (!status || status === "rejected") return (
-    <form className={`${card} mx-auto max-w-md space-y-3`} onSubmit={(e) => { const f = fields(e); apply.mutate({ name: f.name, phone: f.phone }); }}>
-      <h1 className="font-display text-2xl font-bold">Apply to list your property</h1>
-      {status === "rejected" && <p>Your last application was not approved. You can apply again.</p>}
-      <input name="name" className={input} placeholder="Full name" required />
-      <input name="phone" className={input} placeholder="Phone, e.g. 0771234567" required />
-      <button className={btn}>Send application</button>
-      <p className="text-sm">{apply.error?.message}</p>
-    </form>
-  );
-  if (status === "pending") return <p className={card}>Your application is waiting for admin approval.</p>;
+  if (me.data?.landlord === "rejected") return <p className={card}>This account is blocked. Contact support.</p>;
   return (
     <form className="mx-auto max-w-xl space-y-3" onSubmit={async (e) => {
       const f = fields(e);
       if (!pos) return alert("Tap the map to mark where the house is.");
       if (!near.length) return alert("Choose at least one nearby institution.");
-      add.mutate({ title: f.title, area: f.area, address: f.address, description: f.description, price: Number(f.price), roomType: f.roomType as "Single", ...pos, near, photos: await Promise.all(files.map(shrink)) });
+      add.mutate({ name: f.name, phone: f.phone, title: f.title, area: f.area, address: f.address, description: f.description, price: Number(f.price), roomType: f.roomType as "Single", ...pos, near, photos: await Promise.all(files.map(shrink)) });
     }}>
       {mine.data?.map((l) => <p key={l.id} className={card}>{l.title}: {l.status}{l.status === "rejected" && l.note ? `. ${l.note}` : ""}</p>)}
       <h1 className="font-display text-2xl font-bold">Add a house</h1>
+      <input name="name" className={input} placeholder="Your full name" minLength={2} required />
+      <input name="phone" className={input} placeholder="Your phone or WhatsApp, e.g. 0771234567" required />
       <input name="title" className={input} placeholder="Title" minLength={5} required />
       <input name="area" className={input} placeholder="Suburb, e.g. Mount Pleasant" required />
       <input name="address" className={input} placeholder="Street address" minLength={5} required />
@@ -196,6 +259,7 @@ export default function App() {
           <Shell>
             <Switch>
               <Route path="/landlord" component={Landlord} />
+              <Route path="/messages" component={Messages} />
               <Route component={Browse} />
             </Switch>
           </Shell>
