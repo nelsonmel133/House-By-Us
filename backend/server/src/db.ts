@@ -14,7 +14,10 @@ export async function migrate() {
     `photos(id CHAR(36) PRIMARY KEY, listingId CHAR(36), idx INT, data MEDIUMBLOB)`,
     `payments(id CHAR(36) PRIMARY KEY, uid VARCHAR(128), method VARCHAR(10), pollUrl TEXT, amount INT NOT NULL DEFAULT 1, houses INT NOT NULL DEFAULT 10, status VARCHAR(10) NOT NULL DEFAULT 'pending', created TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`,
     `unlocks(uid VARCHAR(128), listingId CHAR(36), PRIMARY KEY(uid, listingId))`,
+    `messages(id CHAR(36) PRIMARY KEY, listingId CHAR(36), studentUid VARCHAR(128), senderUid VARCHAR(128), body VARCHAR(1000), created TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3), KEY thread(listingId, studentUid))`,
   ]) await q(`CREATE TABLE IF NOT EXISTS ${s}`);
+  // landlords no longer wait for approval: only houses are reviewed
+  await q("UPDATE landlords SET status='approved' WHERE status='pending'");
   for (const col of ["payments ADD COLUMN amount INT NOT NULL DEFAULT 1", "payments ADD COLUMN houses INT NOT NULL DEFAULT 10", "listings ADD COLUMN note VARCHAR(255) NOT NULL DEFAULT ''"])
     await q(`ALTER TABLE ${col}`).catch((e) => { if (e.code !== "ER_DUP_FIELDNAME") throw e; });
   // databases created before institutions were added

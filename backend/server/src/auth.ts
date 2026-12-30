@@ -14,5 +14,5 @@ export async function userFrom(header?: string) {
     const isAdmin = payload.email_verified === true && admins.includes(email.trim());
     if (!isAdmin) console.log("Admin check:", JSON.stringify({ email, verified: payload.email_verified, admins }));
     return { uid, email, isAdmin };
-  } catch (e) { console.error("Sign-in check failed:", e); return null; }
+  } catch { return null; }
 }

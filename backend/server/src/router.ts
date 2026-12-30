@@ -21,15 +21,24 @@ const photoUrls = async (id: string, all: boolean) =>
 
 /** Locked houses never send address, description, contacts or exact position to the browser. */
 async function view(l: any, open: boolean) {
-  const [owner] = open ? await q("SELECT name, phone FROM landlords WHERE uid=?", [l.uid]) : [];
+  const [owner] = open ? await q("SELECT l.name, l.phone, u.email FROM landlords l JOIN users u USING(uid) WHERE l.uid=?", [l.uid]) : [];
   return {
     id: l.id as string, area: l.area as string, price: l.price as number, roomType: l.roomType as string,
     status: l.status as string, near: String(l.near ?? "").split("|").filter(Boolean), open, photos: await photoUrls(l.id, open),
     lat: open ? (l.lat as number) : Math.round(l.lat * 200) / 200,
     lng: open ? (l.lng as number) : Math.round(l.lng * 200) / 200,
     details: open ? { title: l.title as string, address: l.address as string, description: l.description as string,
-      landlord: (owner?.name ?? "") as string, phone: (owner?.phone ?? "") as string } : null,
+      landlord: (owner?.name ?? "") as string, phone: (owner?.phone ?? "") as string, email: (owner?.email ?? "") as string } : null,
   };
+}
+
+/** A chat belongs to one student who opened the house, and that house's landlord. Returns the student's uid. */
+async function member(uid: string, listingId: string, studentUid?: string) {
+  const [house] = await q("SELECT uid FROM listings WHERE id=?", [listingId]);
+  const student = house?.uid === uid ? studentUid : uid;
+  const [ok] = student ? await q("SELECT 1 FROM unlocks WHERE uid=? AND listingId=?", [student, listingId]) : [];
+  if (!house || !ok) throw fail("Open this house first to chat with the landlord.");
+  return student!;
 }
 
 export const appRouter = t.router({
@@ -45,7 +54,6 @@ export const appRouter = t.router({
   unlock: authed.input(z.string().uuid()).mutation(async ({ ctx, input }) => {
     const c = await pool.getConnection();
     try {
-      await c.query("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED");
       await c.query("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED");
       await c.beginTransaction();
       await c.query("SELECT uid FROM users WHERE uid=? FOR UPDATE", [ctx.user.uid]); // one unlock at a time per user
@@ -81,10 +89,8 @@ export const appRouter = t.router({
       await refresh(p.id).catch(console.error);
   }),
 
-  applyLandlord: authed.input(z.object({ name: z.string().min(2).max(120), phone: z.string().regex(/^(\+263|0)7\d{8}$/, "Enter a Zimbabwe mobile number") }))
-    .mutation(({ ctx, input }) => q(`INSERT INTO landlords(uid,name,phone) VALUES(?,?,?)
-      ON DUPLICATE KEY UPDATE name=VALUES(name), phone=VALUES(phone), status=IF(status='rejected','pending',status)`, [ctx.user.uid, input.name, input.phone])),
   addListing: authed.input(z.object({
+    name: z.string().min(2).max(120), phone: z.string().regex(/^(\+263|0)7\d{8}$/, "Enter a Zimbabwe mobile number"),
     title: z.string().min(5).max(120), area: z.string().min(2).max(80), address: z.string().min(5).max(255),
     description: z.string().min(20).max(3000), price: z.number().int().min(1).max(10000), roomType: z.enum(["Single", "Shared", "Self-contained"]),
     lat: z.number().min(-22.5).max(-15.5), lng: z.number().min(25).max(33.1),
@@ -92,7 +98,8 @@ export const appRouter = t.router({
     photos: z.array(z.string().max(1_500_000)).min(1).max(4),
   })).mutation(async ({ ctx, input: i }) => {
     const [l] = await q("SELECT status FROM landlords WHERE uid=?", [ctx.user.uid]);
-    if (l?.status !== "approved") throw fail("Your landlord account is not approved yet.");
+    if (l?.status === "rejected") throw fail("This account is blocked. Contact support.");
+    await q("INSERT INTO landlords(uid,name,phone,status) VALUES(?,?,?,'approved') ON DUPLICATE KEY UPDATE name=VALUES(name), phone=VALUES(phone)", [ctx.user.uid, i.name, i.phone]);
     const id = randomUUID();
     for (const [n, p] of i.photos.entries()) await q("INSERT INTO photos VALUES(?,?,?,?)", [randomUUID(), id, n, Buffer.from(p, "base64")]);
     await q("INSERT INTO listings(id,uid,title,area,address,description,price,roomType,lat,lng,near) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -100,5 +107,18 @@ export const appRouter = t.router({
   }),
   myListings: authed.query(({ ctx }) => q<{ id: string; title: string; status: string; note: string }>("SELECT id,title,status,note FROM listings WHERE uid=?", [ctx.user.uid])),
 
+  threads: authed.query(({ ctx }) => q<{ listingId: string; studentUid: string; title: string; student: string }>(
+    `SELECT m.listingId, m.studentUid, h.title, SUBSTRING_INDEX(u.email,'@',1) AS student, MAX(m.created) AS last
+     FROM messages m JOIN listings h ON h.id=m.listingId JOIN users u ON u.uid=m.studentUid
+     WHERE m.studentUid=? OR h.uid=? GROUP BY m.listingId, m.studentUid, h.title, u.email ORDER BY last DESC`, [ctx.user.uid, ctx.user.uid])),
+  thread: authed.input(z.object({ listingId: z.string().uuid(), studentUid: z.string().max(128).optional() })).query(async ({ ctx, input }) => {
+    const student = await member(ctx.user.uid, input.listingId, input.studentUid);
+    const rows = await q("SELECT id, senderUid, body FROM messages WHERE listingId=? AND studentUid=? ORDER BY created LIMIT 500", [input.listingId, student]);
+    return rows.map((m) => ({ id: m.id as string, body: m.body as string, mine: m.senderUid === ctx.user.uid }));
+  }),
+  send: authed.input(z.object({ listingId: z.string().uuid(), studentUid: z.string().max(128).optional(), body: z.string().trim().min(1).max(1000) })).mutation(async ({ ctx, input }) => {
+    const student = await member(ctx.user.uid, input.listingId, input.studentUid);
+    await q("INSERT INTO messages(id,listingId,studentUid,senderUid,body) VALUES(?,?,?,?,?)", [randomUUID(), input.listingId, student, ctx.user.uid, input.body]);
+  }),
 });
 export type AppRouter = typeof appRouter;

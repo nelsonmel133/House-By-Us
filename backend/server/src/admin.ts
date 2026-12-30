@@ -11,7 +11,7 @@ import { refresh } from "./paynow";
 
 const t = initTRPC.context<{ user: Awaited<ReturnType<typeof userFrom>> }>().create();
 const admin = t.procedure.use(({ ctx, next }) => {
-  if (!ctx.user?.isAdmin) throw new TRPCError({ code: "FORBIDDEN", message: ctx.user ? ctx.user.email + " is signed in but is not on the admin list" : "Server could not verify your sign-in, check the logs" });
+  if (!ctx.user?.isAdmin) throw new TRPCError({ code: "FORBIDDEN", message: "This account is not the admin." });
   return next();
 });
 
@@ -26,6 +26,7 @@ export const adminRouter = t.router({
       (SELECT COALESCE(SUM(houses),0) FROM payments p WHERE p.uid=u.uid AND p.status='paid')
         - (SELECT COUNT(*) FROM unlocks x WHERE x.uid=u.uid) AS credits FROM users u`),
     payments: await q(`SELECT p.id, u.email, p.method, p.amount, p.houses, p.status, p.created FROM payments p JOIN users u USING(uid) ORDER BY p.created DESC LIMIT 500`),
+    messages: await q(`SELECT m.id, u.email, h.title, m.body FROM messages m JOIN users u ON u.uid=m.senderUid JOIN listings h ON h.id=m.listingId ORDER BY m.created DESC LIMIT 300`),
     revenue: Number((await q("SELECT COALESCE(SUM(amount),0) n FROM payments WHERE status='paid'"))[0].n),
   })),
   review: admin.input(z.object({ kind: z.enum(["landlords", "listings"]), id: z.string(), status: z.enum(["approved", "rejected"]), note: z.string().max(255).default("") }))
@@ -37,7 +38,7 @@ export const adminRouter = t.router({
       }
       if (i.status === "approved") {
         const [ok] = await q("SELECT 1 FROM listings h JOIN landlords l USING(uid) WHERE h.id=? AND l.status='approved'", [i.id]);
-        if (!ok) throw new TRPCError({ code: "BAD_REQUEST", message: "Approve the landlord first." });
+        if (!ok) throw new TRPCError({ code: "BAD_REQUEST", message: "This landlord is blocked. Unblock them first." });
       }
       await q("UPDATE listings SET status=?, note=? WHERE id=?", [i.status, i.note, i.id]);
     }),
