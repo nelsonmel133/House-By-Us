@@ -1,4 +1,34 @@
-{"expo":{"name":"House-By-Us","slug":"house-by-us","version":"1.0.0","orientation":"portrait","icon":"./assets/icon.png","userInterfaceStyle":"light",
-"android":{"package":"zw.co.housebyus.app","adaptiveIcon":{"foregroundImage":"./assets/adaptive.png","backgroundColor":"#173A73"}},
-"ios":{"bundleIdentifier":"zw.co.housebyus.app"},
-"plugins":[["expo-image-picker",{"photosPermission":"Choose photos of your rooms."}],["expo-location",{"locationWhenInUsePermission":"Mark where your house is."}]]}}
+{
+  "expo": {
+    "name": "House-By-Us",
+    "slug": "house-by-us",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "zw.co.housebyus.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive.png",
+        "backgroundColor": "#173A73"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "zw.co.housebyus.app"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose photos of your rooms."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Mark where your house is."
+        }
+      ]
+    ]
+  }
+}

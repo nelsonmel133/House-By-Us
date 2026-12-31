@@ -1,1 +1,1 @@
-{"build":{"apk":{"distribution":"internal","android":{"buildType":"apk"}}}}
+{"build":{"apk":{"distribution":"internal","android":{"buildType":"apk"}},"production":{"autoIncrement":true}},"cli":{"appVersionSource":"remote"}}

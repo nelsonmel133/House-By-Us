@@ -5,6 +5,7 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
+  sendEmailVerification,
 } from "firebase/auth";
 import { ShieldCheck, LogIn, UserPlus, GraduationCap, Loader2, AlertCircle } from "lucide-react";
 import {
@@ -38,7 +39,7 @@ function friendlyAuthError(code: string): string {
     case "auth/invalid-credential":
       return "Incorrect email or password.";
     case "auth/email-already-in-use":
-      return "An account already exists with that email. Try signing in instead.";
+      return "That email already has an account. Use Continue with Google or Sign in.";
     case "auth/weak-password":
       return "Password should be at least 6 characters.";
     case "auth/popup-closed-by-user":
@@ -46,7 +47,7 @@ function friendlyAuthError(code: string): string {
     case "auth/network-request-failed":
       return "Network error — check your connection and try again.";
     default:
-      return "Something went wrong signing you in. Please try again.";
+      return `Could not continue (${code || "unknown error"}). Please try again.`;
   }
 }
 
@@ -103,7 +104,8 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
       if (mode === "signin") {
         await signInWithEmailAndPassword(auth, email, password);
       } else {
-        await createUserWithEmailAndPassword(auth, email, password);
+        const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        await sendEmailVerification(user).catch(() => {});
       }
       resetLocalState();
       onAuthenticated();
@@ -206,6 +208,7 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
             )}
           </div>
           {notice && <p role="status" className="rounded-lg bg-sand-100 px-3 py-2 text-xs font-semibold">{notice}</p>}
+          {error && <p role="alert" className="text-sm font-semibold text-clay-700">{error}</p>}
           <Button type="submit" size="lg" className="justify-center gap-2" disabled={loadingAction !== null}>
             {loadingAction === "email" && <Loader2 className="h-4.5 w-4.5 animate-spin" />}
             {loadingAction !== "email" && (mode === "signin" ? <LogIn className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />)}
