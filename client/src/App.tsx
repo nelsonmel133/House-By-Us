@@ -73,8 +73,8 @@ function Shell({ children }: { children: ReactNode }) {
       <header className="border-b border-ink-900/10 bg-white">
         <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-3 text-sm font-semibold text-forest-500">
           <Link href="/" className="mr-auto flex items-center gap-2 font-display text-xl font-bold"><img src="/icon.png" alt="" className="h-10 w-10" />House-By-Us</Link>
-          <Link href="/">Find a house</Link>
-          <Link href="/landlord">For landlords</Link>
+          <Link href="/" onClick={() => requireAuth(() => {})}>Find a house</Link>
+          <Link href="/landlord" onClick={() => requireAuth(() => {})}>For landlords</Link>
           {user ? <><Link href="/messages">Messages</Link><button onClick={signOut} className="inline-flex items-center gap-1"><LogOut className="h-4 w-4" />Sign out</button></> : <button className={`${btn} inline-flex items-center gap-2`} onClick={() => requireAuth(() => {})}><LogIn className="h-4 w-4" />Sign in</button>}
         </nav>
       </header>
