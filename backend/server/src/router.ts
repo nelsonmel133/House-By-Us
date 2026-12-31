@@ -24,6 +24,8 @@ async function view(l: any, open: boolean) {
   const [owner] = open ? await q("SELECT l.name, l.phone, u.email FROM landlords l JOIN users u USING(uid) WHERE l.uid=?", [l.uid]) : [];
   return {
     id: l.id as string, area: l.area as string, price: l.price as number, roomType: l.roomType as string,
+    maxPrice: Math.max(l.price, l.maxPrice ?? 0) as number,
+    rooms: (l.rooms ? JSON.parse(l.rooms) : []) as { type: string; price: number; count: number }[],
     status: l.status as string, near: String(l.near ?? "").split("|").filter(Boolean), services: String(l.services ?? "").split("|").filter(Boolean), open, photos: await photoUrls(l.id, open),
     lat: open ? (l.lat as number) : Math.round(l.lat * 200) / 200,
     lng: open ? (l.lng as number) : Math.round(l.lng * 200) / 200,
@@ -73,7 +75,7 @@ export const appRouter = t.router({
       await c.commit();
     } catch (e) { await c.rollback(); throw e; } finally { c.release(); }
   }),
-  pay: authed.input(z.object({ method: z.enum(["ecocash", "onemoney", "innbucks"]), amount: z.number().int().min(1).max(20), phone: z.string().regex(/^07[1378]\d{7}$/, "Enter your mobile money number like 0771234567.") }))
+  pay: authed.input(z.object({ method: z.enum(["ecocash", "onemoney", "innbucks"]), amount: z.number().int().min(1).max(1000), phone: z.string().regex(/^07[1378]\d{7}$/, "Enter your mobile money number like 0771234567.") }))
     .mutation(async ({ ctx, input }) => {
       const id = randomUUID();
       await q("INSERT INTO payments(id,uid,method,amount,houses) VALUES(?,?,?,?,?)", [id, ctx.user.uid, input.method, input.amount, input.amount * 10]);
@@ -99,7 +101,7 @@ export const appRouter = t.router({
   addListing: authed.input(z.object({
     name: z.string().min(2).max(120), phone: z.string().regex(/^(\+263|0)7\d{8}$/, "Enter a Zimbabwe mobile number"),
     title: z.string().min(5).max(120), area: z.string().min(2).max(80), address: z.string().min(5).max(255),
-    description: z.string().min(20).max(3000), price: z.number().int().min(1).max(10000), roomType: z.enum(["Single", "Shared", "Self-contained"]),
+    description: z.string().min(20).max(3000), rooms: z.array(z.object({ type: z.enum(["Single", "2 sharing", "3 sharing", "Self-contained", "Cottage"]), price: z.number().int().min(1).max(10000), count: z.number().int().min(1).max(50) })).min(1).max(10),
     lat: z.number().min(-22.5).max(-15.5), lng: z.number().min(25).max(33.1),
     near: z.array(z.string().min(2).max(100).regex(/^[^|]+$/)).min(1).max(6),
     photos: z.array(z.string().max(1_500_000)).min(1).max(4),
@@ -110,10 +112,12 @@ export const appRouter = t.router({
     if (l?.status === "rejected") throw fail("This account is blocked. Contact support.");
     await q("INSERT INTO landlords(uid,name,phone,status) VALUES(?,?,?,'approved') ON DUPLICATE KEY UPDATE name=VALUES(name), phone=VALUES(phone)", [ctx.user.uid, i.name, i.phone]);
     const id = randomUUID();
+    const prices = i.rooms.map((x) => x.price);
+    const types = [...new Set(i.rooms.map((x) => x.type))];
     for (const [n, p] of [...i.photos, ...i.outsidePhotos].entries())
       await q("INSERT INTO photos(id,listingId,idx,data,inside) VALUES(?,?,?,?,?)", [randomUUID(), id, n, Buffer.from(p, "base64"), n < i.photos.length ? 1 : 0]);
-    await q("INSERT INTO listings(id,uid,title,area,address,description,price,roomType,lat,lng,near,services) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-      [id, ctx.user.uid, i.title, i.area, i.address, i.description, i.price, i.roomType, i.lat, i.lng, i.near.join("|"), i.services.join("|")]);
+    await q("INSERT INTO listings(id,uid,title,area,address,description,price,roomType,lat,lng,near,services,maxPrice,rooms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      [id, ctx.user.uid, i.title, i.area, i.address, i.description, Math.min(...prices), types.length === 1 ? types[0] : "Mixed", i.lat, i.lng, i.near.join("|"), i.services.join("|"), Math.max(...prices), JSON.stringify(i.rooms)]);
   }),
   myListings: authed.query(({ ctx }) => q<{ id: string; title: string; status: string; note: string }>("SELECT id,title,status,note FROM listings WHERE uid=?", [ctx.user.uid])),
 

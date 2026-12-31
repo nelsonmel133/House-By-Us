@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import ReactDOM from "react-dom/client";
+import { LogIn, LogOut } from "lucide-react";
 import { createUserWithEmailAndPassword, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut, type User } from "firebase/auth";
 import { createTRPCReact, httpBatchLink } from "@trpc/react-query";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -21,8 +22,8 @@ function House({ h, review, remove }: { h: any; review: (status: "approved" | "r
   const [done, setDone] = useState<string[]>([]);
   return (
     <div className={card}>
-      <p className="font-semibold">{h.title}, ${h.price} a month ({h.status})</p>
-      <p>{h.address}. Near {String(h.near).split("|").join(", ")}</p><p className="whitespace-pre-line">{h.description}</p><p>Services: {String(h.services).split("|").join(", ")}</p>
+      <p className="font-semibold">{h.title}, ${h.price}{h.maxPrice > h.price ? ` to $${h.maxPrice}` : ""} a month ({h.status})</p>
+      <p>{h.address}. Near {String(h.near).split("|").join(", ")}</p><p className="whitespace-pre-line">{h.description}</p>{h.rooms && JSON.parse(h.rooms).map((r: any, n: number) => <p key={n}>{r.type}: ${r.price} ({r.count})</p>)}<p>Services: {String(h.services).split("|").join(", ")}</p>
       <div className="my-2 flex gap-2 overflow-x-auto">{h.photos.map((s: string) => <a key={s} href={s} target="_blank"><img src={s} alt="" className="h-24 rounded" /></a>)}</div>
       <a className="underline" target="_blank" href={`https://www.openstreetmap.org/?mlat=${h.lat}&mlon=${h.lng}#map=17/${h.lat}/${h.lng}`}>Check location</a>
       {h.status !== "approved" && CHECKS.map((c) => <label key={c} className="flex gap-2"><input type="checkbox" checked={done.includes(c)} onChange={(e) => setDone(e.target.checked ? [...done, c] : done.filter((x) => x !== c))} />{c}</label>)}
@@ -78,10 +79,10 @@ function Login() {
   return (
     <form className={`${card} max-w-sm space-y-3`} onSubmit={(e) => { e.preventDefault(); run(() => signInWithEmailAndPassword(auth, email, password)); }}>
       <input className={field} type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-      <input className={field} type={show ? "text" : "password"} placeholder="Password (6 or more characters)" value={password} onChange={(e) => setPassword(e.target.value)} />
+      <input className={field} type={show ? "text" : "password"} placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} />
       <label className="flex gap-2"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />Show password</label>
       <div className="flex flex-wrap gap-3">
-        <button className={btn}>Sign in</button>
+        <button className={`${btn} inline-flex items-center gap-2`}><LogIn className="h-4 w-4" />Sign in</button>
         <button type="button" className="underline" onClick={() => run(async () => sendEmailVerification((await createUserWithEmailAndPassword(auth, email, password)).user), "Check your email, click the link, then reload this page.")}>Create account</button>
         <button type="button" className="underline" onClick={() => run(() => sendPasswordResetEmail(auth, email), "If the account exists, a reset email was sent. Check spam too.")}>Forgot password?</button>
       </div>
@@ -99,7 +100,7 @@ function App() {
     <main className="mx-auto max-w-3xl p-4">
       <header className="mb-4 flex items-center justify-between">
         <h1 className="flex items-center gap-2 font-display text-2xl font-bold"><img src="/icon.png" alt="" className="h-10 w-10" />House-By-Us admin</h1>
-        {user && <button className="text-sm underline" onClick={() => signOut(auth)}>Sign out</button>}
+        {user && <button className="inline-flex items-center gap-2 text-sm underline" onClick={() => signOut(auth)}><LogOut className="h-4 w-4" />Sign out</button>}
       </header>
       {!user ? <Login /> : user.emailVerified ? <Panel key={user.uid} /> : <p className={card}>Open the verification email sent to {user.email}, click the link, then reload this page.</p>}
     </main>

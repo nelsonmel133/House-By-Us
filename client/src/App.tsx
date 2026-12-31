@@ -3,6 +3,7 @@ import { Route, Switch, Link } from "wouter";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { trpc, trpcClient, queryClient } from "@/lib/trpc";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
+import { LogIn, LogOut } from "lucide-react";
 import { HouseMap } from "./Map";
 import { INSTITUTIONS } from "./institutions";
 
@@ -13,7 +14,10 @@ const card = "rounded-2xl border border-ink-900/10 bg-white p-4 shadow-card";
 
 const PHONES = ["0774497837", "0781482977"];
 const EMAILS = ["vimbaidhoro@gmail.com", "crisswellmathe@gmail.com"];
-const SERVICES = ["WiFi", "Reliable water", "Backup power", "Hot water", "Bed", "Wardrobe", "Study desk", "Kitchen", "Security", "Laundry", "Cleaning", "Parking"];
+const SERVICES = ["WiFi", "Backup power", "Geyser", "Gas stoves", "Kitchen", "Wardrobe", "Study desk", "Gazebo", "Security", "Laundry", "Maids", "Parking", "Transport"];
+const ROOM_TYPES = ["Single", "2 sharing", "3 sharing", "Self-contained", "Cottage"];
+const rent = (h: { price: number; maxPrice: number }) => (h.maxPrice > h.price ? `$${h.price} to $${h.maxPrice}` : `$${h.price}`);
+const roomName = (t: string) => (t === "Mixed" ? "Rooms" : `${t} room`);
 const intl = (p: string) => p.replace(/^0/, "263").replace("+", "");
 
 function Gallery() {
@@ -27,7 +31,7 @@ function Gallery() {
         {rooms.data.map((r) => (
           <figure key={r.id} className={`${card} overflow-hidden p-0`}>
             <img src={r.photo} alt={`Inside a ${r.roomType.toLowerCase()} room`} loading="lazy" className="h-56 w-full object-cover" />
-            <figcaption className="p-4 text-sm"><b>{r.roomType} room</b><p>{r.services.join(" · ")}</p></figcaption>
+            <figcaption className="p-4 text-sm"><b>{roomName(r.roomType)}</b><p>{r.services.join(" · ")}</p></figcaption>
           </figure>
         ))}
       </div>
@@ -36,7 +40,7 @@ function Gallery() {
 }
 
 function Home({ start }: { start: () => void }) {
-  const steps = [["Sign in", "A free account with Google or email."], ["Browse", "Filter by your institution and rent, on a list or map."], ["Deposit and view", "A $1 deposit lets you view 10 houses, with landlord contacts."]];
+  const steps = [["Sign in", "A free account with Google or email."], ["Browse", "Filter by your institution and rent, on a list or map."], ["Deposit and view", "The more you deposit, the more houses you can view, with landlord contacts."]];
   return (
     <>
       <section className="brand-bg overflow-hidden rounded-3xl px-6 py-12 text-white md:grid md:grid-cols-[1.4fr_1fr] md:items-center md:px-12 md:py-16">
@@ -71,7 +75,7 @@ function Shell({ children }: { children: ReactNode }) {
           <Link href="/" className="mr-auto flex items-center gap-2 font-display text-xl font-bold"><img src="/icon.png" alt="" className="h-10 w-10" />House-By-Us</Link>
           <Link href="/">Find a house</Link>
           <Link href="/landlord">For landlords</Link>
-          {user ? <><Link href="/messages">Messages</Link><button onClick={signOut}>Sign out</button></> : <button className={btn} onClick={() => requireAuth(() => {})}>Sign in</button>}
+          {user ? <><Link href="/messages">Messages</Link><button onClick={signOut} className="inline-flex items-center gap-1"><LogOut className="h-4 w-4" />Sign out</button></> : <button className={`${btn} inline-flex items-center gap-2`} onClick={() => requireAuth(() => {})}><LogIn className="h-4 w-4" />Sign in</button>}
         </nav>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
@@ -123,7 +127,7 @@ function Pay({ onPaid }: { onPaid: () => void }) {
   const [method, setMethod] = useState<"" | "ecocash" | "onemoney" | "innbucks">("");
   const [problem, setProblem] = useState("");
   const [phone, setPhone] = useState("");
-  const [amount, setAmount] = useState(1);
+  const [amount, setAmount] = useState("");
   const pay = trpc.pay.useMutation();
   const status = trpc.payStatus.useQuery(pay.data?.id ?? "", { enabled: !!pay.data, refetchInterval: (q) => (q.state.data === "paid" || q.state.data === "failed" ? false : 4000) });
   useEffect(() => { if (status.data === "paid") { onPaid(); pay.reset(); } }, [status.data]);
@@ -132,20 +136,22 @@ function Pay({ onPaid }: { onPaid: () => void }) {
     <form className={`${card} mb-4 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]`} noValidate onSubmit={(e) => {
       e.preventDefault(); pay.reset();
       const number = phone.replace(/\s/g, "");
+      const value = Number(amount);
+      if (!amount) return setProblem("Fill in the amount you want to deposit before proceeding.");
+      if (!Number.isInteger(value) || value < 1 || value > 1000) return setProblem("Enter a whole amount in US dollars, up to 1000.");
       if (!method) return setProblem("Choose EcoCash, OneMoney or InnBucks before proceeding.");
       if (!number) return setProblem("Fill in your phone number before proceeding.");
       if (!/^07[1378]\d{7}$/.test(number)) return setProblem("Your phone number should have 10 digits, like 0771234567.");
-      setProblem(""); pay.mutate({ method, phone: number, amount });
+      setProblem(""); pay.mutate({ method, phone: number, amount: value });
     }}>
-      <select className={input} value={amount} onChange={(e) => setAmount(Number(e.target.value))} aria-label="Amount">
-        {[1, 2, 3, 5, 10].map((n) => <option key={n} value={n}>${n} deposit: view {n * 10} houses</option>)}
-      </select>
+      <input className={input} type="number" inputMode="numeric" min={1} step={1} placeholder="Amount to deposit (USD)" aria-label="Amount to deposit in US dollars" value={amount} onChange={(e) => setAmount(e.target.value)} />
       <select className={input} value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
         <option value="">Payment method</option><option value="ecocash">EcoCash</option><option value="onemoney">OneMoney</option><option value="innbucks">InnBucks</option>
       </select>
       <input className={input} placeholder="0771234567" value={phone} onChange={(e) => setPhone(e.target.value)} />
-      <button className={btn} disabled={pay.isPending || waiting}>Deposit ${amount}</button>
+      <button className={btn} disabled={pay.isPending || waiting}>Deposit</button>
       <p className="text-sm sm:col-span-4" role="status">
+        {Number(amount) >= 1 && !problem && <span>This lets you view {Math.floor(Number(amount)) * 10} houses. </span>}
         {problem && <b className="text-clay-700">{problem}</b>}
         {pay.error && <b className="text-clay-700">{pay.error.data?.code === "BAD_REQUEST" && !pay.error.message.startsWith("[") ? pay.error.message : "Something went wrong. Please try again."}</b>}
         {status.data === "failed" && "Your deposit was not completed. Check your balance and PIN, then try again."}
@@ -194,15 +200,16 @@ function Browse() {
       {(houses.error || unlock.error) && <p role="alert" className="mb-3">{houses.error?.message ?? unlock.error?.message}</p>}
       <div className="grid gap-4 md:grid-cols-2">
         <div className={`${showMap ? "block" : "hidden"} relative z-0 h-[70vh] md:sticky md:top-4 md:order-2 md:block`}>
-          <HouseMap points={list.map((h) => ({ ...h, label: `$${h.price}` }))} onSelect={(id) => { setShowMap(false); setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" })); }} />
+          <HouseMap points={list.map((h) => ({ ...h, label: rent(h) }))} onSelect={(id) => { setShowMap(false); setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" })); }} />
         </div>
         <div className={`${showMap ? "hidden md:block" : ""} space-y-4`}>
           {houses.data && !list.length && <p>No houses match yet. Try another institution or a higher rent.</p>}
           {list.map((h) => (
             <article key={h.id} id={h.id} className={card}>
-              <div className="flex gap-2 overflow-x-auto">{h.photos.map((s) => <img key={s} src={s} alt={`${h.roomType} room in ${h.area}`} className="h-56 w-full shrink-0 rounded-xl object-cover" />)}</div>
-              <h2 className="mt-2 font-display text-lg font-bold">{h.details?.title ?? `${h.roomType} room in ${h.area}`}</h2>
-              <p className="text-sm">${h.price} a month, {h.roomType.toLowerCase()}, {h.area}</p>
+              <div className="flex gap-2 overflow-x-auto">{h.photos.map((s) => <img key={s} src={s} alt={`${roomName(h.roomType)} in ${h.area}`} className="h-56 w-full shrink-0 rounded-xl object-cover" />)}</div>
+              <h2 className="mt-2 font-display text-lg font-bold">{h.details?.title ?? `${roomName(h.roomType)} in ${h.area}`}</h2>
+              <p className="text-sm font-semibold">{rent(h)} a month, {h.area}</p>
+              {h.rooms.length > 0 && <ul className="my-1 text-sm">{h.rooms.map((r, n) => <li key={n}>{r.type}: ${r.price} a month ({r.count} {r.count === 1 ? "room" : "rooms"})</li>)}</ul>}
               <p className="text-sm text-ink-600">Near {h.near.join(", ")}</p>
               <p className="text-sm">{h.services.join(" · ")}</p>
               {h.details ? (
@@ -246,6 +253,8 @@ function Landlord() {
   const [files, setFiles] = useState<File[]>([]);
   const [outside, setOutside] = useState<File[]>([]);
   const [services, setServices] = useState<string[]>([]);
+  const [rooms, setRooms] = useState([{ type: "Single", price: "", count: "1" }]);
+  const setRoom = (n: number, change: Partial<(typeof rooms)[number]>) => setRooms(rooms.map((r, i) => (i === n ? { ...r, ...change } : r)));
   const [near, setNear] = useState<string[]>([]);
   const fields = (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); return Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>; };
   if (me.data?.landlord === "rejected") return <p className={card}>This account is blocked. Contact support.</p>;
@@ -254,7 +263,7 @@ function Landlord() {
       const f = fields(e);
       if (!pos) return alert("Tap the map to mark where the house is.");
       if (!near.length) return alert("Choose at least one nearby institution.");
-      add.mutate({ name: f.name, phone: f.phone, title: f.title, area: f.area, address: f.address, description: f.description, price: Number(f.price), roomType: f.roomType as "Single", ...pos, near, services, photos: await Promise.all(files.map(shrink)), outsidePhotos: await Promise.all(outside.map(shrink)) });
+      add.mutate({ name: f.name, phone: f.phone, title: f.title, area: f.area, address: f.address, description: f.description, rooms: rooms.map((r) => ({ type: r.type as "Single", price: Number(r.price), count: Number(r.count) })), ...pos, near, services, photos: await Promise.all(files.map(shrink)), outsidePhotos: await Promise.all(outside.map(shrink)) });
     }}>
       {mine.data?.map((l) => <p key={l.id} className={card}>{l.title}: {l.status}{l.status === "rejected" && l.note ? `. ${l.note}` : ""}</p>)}
       <h1 className="font-display text-2xl font-bold">Add a house</h1>
@@ -263,7 +272,20 @@ function Landlord() {
       <input name="title" className={input} placeholder="Title" minLength={5} required />
       <input name="area" className={input} placeholder="Suburb, e.g. Mount Pleasant" required />
       <input name="address" className={input} placeholder="Street address" minLength={5} required />
-      <input name="price" type="number" className={input} placeholder="Rent per month (USD)" required />
+      <fieldset className={`${card} space-y-2`}>
+        <legend className="text-sm font-semibold">Your rooms and their monthly rent</legend>
+        {rooms.map((r, n) => (
+          <div key={n} className="grid grid-cols-[2fr_1fr_1fr_auto] items-end gap-2 text-xs">
+            <label>Type<select className={input} value={r.type} onChange={(e) => setRoom(n, { type: e.target.value })}>{ROOM_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
+            <label>Rent (USD)<input className={input} type="number" min={1} required value={r.price} onChange={(e) => setRoom(n, { price: e.target.value })} /></label>
+            <label>Rooms<input className={input} type="number" min={1} max={50} required value={r.count} onChange={(e) => setRoom(n, { count: e.target.value })} /></label>
+            <button type="button" className="pb-2 underline disabled:opacity-30" disabled={rooms.length === 1} onClick={() => setRooms(rooms.filter((_, i) => i !== n))}>Remove</button>
+          </div>
+        ))}
+        {rooms.length < 10 && <button type="button" className="text-sm font-semibold underline" onClick={() => setRooms([...rooms, { type: "Single", price: "", count: "1" }])}>Add another room type</button>}
+        <p className="text-xs">Students see your rent range automatically.</p>
+      </fieldset>
+      
       <fieldset className={`${card} max-h-56 overflow-y-auto text-sm`}>
         <legend>Nearby institutions (up to 6)</legend>
         {Object.values(INSTITUTIONS).flat().map((n) => (
@@ -272,7 +294,6 @@ function Landlord() {
           </label>
         ))}
       </fieldset>
-      <select name="roomType" className={input}><option>Single</option><option>Shared</option><option>Self-contained</option></select>
       <textarea name="description" className={input} placeholder="Description (at least 20 characters)" minLength={20} required />
       <fieldset className={`${card} grid grid-cols-2 text-sm`}>
         <legend>Services you provide</legend>

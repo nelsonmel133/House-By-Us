@@ -6,7 +6,7 @@ import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
 } from "firebase/auth";
-import { ShieldCheck, GraduationCap, Loader2, AlertCircle } from "lucide-react";
+import { ShieldCheck, LogIn, UserPlus, GraduationCap, Loader2, AlertCircle } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -70,13 +70,13 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
 
   async function handleForgotPassword() {
     setNotice("");
-    if (!email.trim()) return setError("Fill in your email address first, then press Forgot password.");
+    if (!email.trim()) return setNotice("Fill in your email address above first, then press Forgot password.");
     setError(null);
     try {
       await sendPasswordResetEmail(auth, email.trim());
-      setNotice("If an account exists for that email, a reset link is on its way. Check spam too.");
+      setNotice(`If ${email.trim()} has an account, a reset link is on its way. Check your Spam folder too.`);
     } catch (err) {
-      setError(friendlyAuthError((err as { code?: string }).code ?? ""));
+      setNotice(`Could not send the reset email (${(err as { code?: string }).code ?? "unknown error"}).`);
     }
   }
 
@@ -123,7 +123,7 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
         if (!next) resetLocalState();
       }}
     >
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-h-[95vh] max-w-md overflow-y-auto">
         <div className="mx-auto -mt-2 flex h-14 w-14 items-center justify-center rounded-2xl bg-forest-500 text-white shadow-card">
           <GraduationCap className="h-7 w-7" />
         </div>
@@ -192,7 +192,7 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
               required
               minLength={6}
               autoComplete={mode === "signin" ? "current-password" : "new-password"}
-              placeholder="••••••••"
+              placeholder="Enter your password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
@@ -205,9 +205,10 @@ export function SignInModal({ open, onOpenChange, onAuthenticated, context }: Si
               <button type="button" className="font-semibold text-clay-600 hover:underline" onClick={handleForgotPassword}>Forgot password?</button>
             )}
           </div>
-          {notice && <p role="status" className="text-xs">{notice}</p>}
+          {notice && <p role="status" className="rounded-lg bg-sand-100 px-3 py-2 text-xs font-semibold">{notice}</p>}
           <Button type="submit" size="lg" className="justify-center gap-2" disabled={loadingAction !== null}>
             {loadingAction === "email" && <Loader2 className="h-4.5 w-4.5 animate-spin" />}
+            {loadingAction !== "email" && (mode === "signin" ? <LogIn className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />)}
             {mode === "signin" ? "Sign in" : "Create account"}
           </Button>
         </form>
